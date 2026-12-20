@@ -480,9 +480,60 @@ function placePhotos() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Built-in sample photos (CC0 / public domain, hosted with the site).
+// A first-time visitor gets a tree full of memories without uploading a thing.
+// ---------------------------------------------------------------------------
+const DEMO_PHOTOS = [
+  'assets/demo/01-christmas-coffee.jpg',
+  'assets/demo/02-snowy-tree.jpg',
+  'assets/demo/03-christmas-house.jpg',
+  'assets/demo/04-winter-sunset-painting.jpg',
+  'assets/demo/05-snowy-mountain.jpg',
+  'assets/demo/06-snow-street.jpg',
+];
+let demoLoaded = false;
+let demoCancelled = false;
+
+function setDemoFlag(on) { $('demoFlag').classList.toggle('on', on); }
+
+function clearDemoPhotos() {
+  if (!demoLoaded) return;
+  photoTextures.forEach((p) => p.texture.dispose());
+  photoTextures.length = 0;
+  demoLoaded = false;
+  hideFocus();
+  placePhotos();
+  setDemoFlag(false);
+}
+
+function loadDemoPhotos() {
+  return Promise.all(DEMO_PHOTOS.map((src) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (demoCancelled) { resolve(); return; }
+      const texture = new THREE.Texture(img);
+      texture.needsUpdate = true;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      photoTextures.push({ texture, aspect: img.width / img.height, url: src });
+      resolve();
+    };
+    img.onerror = resolve;
+    img.src = src;
+  }))).then(() => {
+    if (demoCancelled || !photoTextures.length) return 0;
+    demoLoaded = true;
+    placePhotos();
+    return photoTextures.length;
+  });
+}
+
 function loadPhotos(files) {
   const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
   if (!imgs.length) return;
+  const hadDemo = demoLoaded;
+  demoCancelled = true;          // a late sample image must not join user photos
+  clearDemoPhotos();
   let loaded = 0;
   imgs.forEach((file) => {
     const url = URL.createObjectURL(file);
@@ -495,7 +546,7 @@ function loadPhotos(files) {
       loaded++;
       if (loaded === imgs.length) {
         placePhotos();
-        toast(t('toastPhotosLoaded', photoTextures.length));
+        toast(hadDemo ? t('toastDemoReplaced') : t('toastPhotosLoaded', photoTextures.length));
       }
     };
     img.src = url;
@@ -546,6 +597,8 @@ function showFocus(i) {
   if (!photoTextures.length) { toast(t('toastNeedPhotos')); return; }
   focusedIndex = (i + photoTextures.length) % photoTextures.length;
   $('focusImg').src = photoTextures[focusedIndex].url;
+  toastEl.classList.remove('on'); // a greeting toast must never cover the photo
+  setDemoFlag(demoLoaded);
   $('photoFocus').classList.add('on');
   $('photoFocus').setAttribute('aria-hidden', 'false');
 }
@@ -954,6 +1007,9 @@ setTvLabel();
 animate();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('hide')));
 
+// Greet a first-time visitor with an already-decorated tree.
+loadDemoPhotos().then((n) => { if (n && !tvOn) toast(t('toastDemoReady'), 6000); });
+
 // ?tv=1 lets a TV box launch Chromium straight into the show (kiosk mode).
 // On a large desktop screen, offer the one-tap TV mode once per session.
 if (new URLSearchParams(location.search).get('tv') === '1') {
@@ -962,7 +1018,7 @@ if (new URLSearchParams(location.search).get('tv') === '1') {
   try {
     if (!sessionStorage.getItem('mct-tv-hint')) {
       sessionStorage.setItem('mct-tv-hint', '1');
-      setTimeout(() => toast(t('toastTvHint'), 5200), 2600);
+      setTimeout(() => toast(t('toastTvHint'), 5200), 8200);
     }
   } catch (e) { /* storage blocked: skip the hint */ }
 }

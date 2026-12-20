@@ -8,6 +8,7 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 - Gestures: **fist** → gather the tree · **open palm** → scatter into stars · **pinch** → open photos / next photo · **two fingers (V)** → next theme (or previous photo while viewing).
   While a photo is open, **open palm or fist exits** the viewer, so gestures can never leave you stuck. Clicking the photo advances, clicking the backdrop, the ✕ button or "Back to tree" exits.
   Gestures are **stable and edge-triggered**: three matching frames are required, holding a pose fires once, and taking your hand away re-arms it — important when the camera sits across the room.
+- **No upload needed to try it**: 6 built-in sample photos (CC0 / public domain, hosted with the site) are hung on the tree on first load, so "View photos", pinch and two-finger browsing work immediately. Adding your own photos replaces the samples; a refresh brings them back.
 - Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
 - 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
@@ -54,6 +55,19 @@ All tracks are **public domain** or **free for commercial use with no attributio
 | No Room at the Inn | TRG Banks · [Chosic](https://www.chosic.com/download-audio/24314/) | Free for commercial use without attribution |
 
 The site itself uses Three.js and MediaPipe Tasks Vision from CDN (MIT / Apache-2.0 respectively).
+
+## Sample photo credits / 示例照片授权
+
+The 6 sample photos in `assets/demo/` are **CC0 or public domain**, downscaled to ≤760 px and re-encoded at ~78 % JPEG quality (≈592 KB total, hosted with the site — no third-party image requests). They are only a demo: your own photos never leave the device.
+
+| File | Author | License | Source |
+| --- | --- | --- | --- |
+| `01-christmas-coffee.jpg` | Toa Heftiba (Unsplash) | CC0 | [Commons](<https://commons.wikimedia.org/wiki/File:Cozy_Christmas_coffee_(Unsplash).jpg>) |
+| `02-snowy-tree.jpg` | Jennajamal | CC0 | [Commons](<https://commons.wikimedia.org/wiki/File:Snowy_Christmas_Tree.jpg>) |
+| `03-christmas-house.jpg` | Stucki66 | CC0 | [Commons](<https://commons.wikimedia.org/wiki/File:Maison_historique_%C3%A0_colombages_avec_d%C3%A9corations_de_No%C3%ABl_%C3%A0_Allschwil,_B%C3%A2le-Campagne,_Suisse.jpg>) |
+| `04-winter-sunset-painting.jpg` | Gustaf Fjæstad (1921) | Public domain | [Commons](<https://commons.wikimedia.org/wiki/File:Gustaf_Fj%C3%A6stad_-_Winter_landscape_at_sunset_1921.jpg>) |
+| `05-snowy-mountain.jpg` | Steve Redman (MORA) | Public domain | [Commons](<https://commons.wikimedia.org/wiki/File:Sunset_with_snow_(c8cff6cdf36144239d65852f1f511a7a).JPG>) |
+| `06-snow-street.jpg` | Ingolfson | Public domain | [Commons](<https://commons.wikimedia.org/wiki/File:Christmas_Tree,_Snow,_Oppenheim.jpg>) |
 
 ## Visit statistics / 访客统计
 
