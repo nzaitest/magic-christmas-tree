@@ -65,8 +65,8 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 .guide-item.active { color: #fff3cf; }
 .guide-item.active .ico { transform: scale(1.2); }
 
-.controls { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 10px; z-index: 15; flex-wrap: wrap; justify-content: center; padding: 0 12px; transition: opacity .5s; }
-.btn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; letter-spacing: .03em; color: var(--text); background: rgba(18,22,38,.72); border: 1px solid rgba(var(--accent-rgb), .3); padding: 10px 16px; border-radius: 24px; cursor: pointer; backdrop-filter: blur(8px); transition: all .2s; font-family: inherit; }
+.controls { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 10px; z-index: 15; flex-wrap: wrap; justify-content: center; padding: 0 12px; width: max-content; max-width: calc(100vw - 24px); transition: opacity .5s; }
+.btn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; letter-spacing: .03em; white-space: nowrap; color: var(--text); background: rgba(18,22,38,.72); border: 1px solid rgba(var(--accent-rgb), .3); padding: 10px 16px; border-radius: 24px; cursor: pointer; backdrop-filter: blur(8px); transition: all .2s; font-family: inherit; }
 .btn:hover { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .6); }
 .btn.primary { background: rgba(var(--accent-rgb), .9); color: #1a1508; border-color: var(--accent); font-weight: 600; }
 .btn.primary:hover { background: var(--accent); }
