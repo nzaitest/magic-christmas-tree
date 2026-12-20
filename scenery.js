@@ -37,12 +37,6 @@ export function createScenery({ scene, glowTex, pal }) {
     g.addColorStop(0.92, 'rgba(255,255,255,.55)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(64, 64, 62, 0, Math.PI * 2); ctx.fill();
-    // faint craters
-    ctx.globalAlpha = 0.06; ctx.fillStyle = '#6b7a9a';
-    [[48, 52, 9], [78, 70, 12], [58, 84, 6]].forEach(([x, y, r]) => {
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
