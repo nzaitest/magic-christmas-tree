@@ -17,7 +17,7 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 
 ## Music credits / 音乐授权
 
-All tracks are **public domain** or **free for commercial use with no attribution required**. They are hosted inside this repo (no third-party calls) and transcoded to 96 kbps MP3 to keep the site small.
+All tracks are **public domain** or **free for commercial use with no attribution required**. They are hosted inside this repo (no third-party audio calls) and transcoded to 96 kbps MP3 to keep the site small.
 
 | Track | Author / source | License |
 | --- | --- | --- |
@@ -27,6 +27,22 @@ All tracks are **public domain** or **free for commercial use with no attributio
 | No Room at the Inn | TRG Banks · [Chosic](https://www.chosic.com/download-audio/24314/) | Free for commercial use without attribution |
 
 The site itself uses Three.js and MediaPipe Tasks Vision from CDN (MIT / Apache-2.0 respectively).
+
+## Visit statistics / 访客统计
+
+Anonymous, cookie-free page-view counting via **Cloudflare Web Analytics**: no cookies, no fingerprinting, no personal data, no IP storage. Photos, videos and camera frames are never touched — only that a page was viewed (path / referrer / country / device class).
+
+**Disabled by default.** `analytics.js` injects the beacon only when `SITE_TOKEN` is set, so with no token there is no analytics request at all; the only external assets remain the Three.js / MediaPipe CDN libraries the scene already needs.
+
+To enable:
+
+1. Cloudflare dashboard → **Web Analytics** → **Add a site**, hostname `nzaitest.github.io` (no `https://`, no path).
+2. **Manage site** → copy the `token` from the JS snippet.
+3. Paste it into `SITE_TOKEN` in `analytics.js`, then push to `main`. Data appears in the dashboard after a 5–15 minute ingestion delay.
+
+Verify in DevTools → Network filtered by `cloudflareinsights`: you should see `beacon.min.js` and the `/cdn-cgi/rum` report, with no CSP/CORS errors. The `data-cf-beacon` token must match the dashboard exactly and the hostname must match the visited URL.
+
+Note: GitHub's own repo **Traffic** view does **not** count GitHub Pages traffic — it reported 0 views despite real visits, which is why a beacon is needed.
 
 ## Deploy
 

@@ -8,6 +8,7 @@ import { THEMES, getTheme } from './themes.js';
 import { initAudio } from './audio.js';
 import { createTopper } from './topper.js';
 import { createScenery } from './scenery.js';
+import { initAnalytics } from './analytics.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -836,6 +837,7 @@ addEventListener('resize', () => {
 // boot
 applyI18n();
 initAudio();
+initAnalytics();
 setCameraLabel(false);
 animate();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('hide')));
