@@ -9,6 +9,7 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 - Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
 - 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
+- Scene: 3D Moravian / Bethlehem star topper (8 faceted rays, bulbs at the tips, a dome of radiating light strings), aurora haze, moon, distant pine silhouettes, snow, bokeh and shooting stars — all theme-aware.
 - No build step: plain HTML + CSS + ES modules + Three.js from CDN.
 
 ## Music credits / 音乐授权

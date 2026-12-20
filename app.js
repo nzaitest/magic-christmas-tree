@@ -6,6 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { t, applyI18n, toggleLang, getLang, themeName } from './i18n.js';
 import { THEMES, getTheme } from './themes.js';
 import { initAudio } from './audio.js';
+import { createTopper } from './topper.js';
+import { createScenery } from './scenery.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -133,8 +135,10 @@ function makeGlowSprite(color, size, opacity = 1) {
 }
 
 // ---------------------------------------------------------------------------
-// Background: stars, bokeh, snow
+// Background: stars, bokeh, snow + layered scenery
 // ---------------------------------------------------------------------------
+const scenery = createScenery({ scene, glowTex, pal });
+
 const bgStars = (() => {
   const n = 900, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -279,37 +283,11 @@ const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3.2, 14, 10), trunk
 trunk.position.y = -CFG.treeHeight / 2 - 5;
 treeGroup.add(trunk);
 
-// real five-pointed star on top (was an octahedron — the "little square")
-function starShape(outer, inner, points = 5) {
-  const s = new THREE.Shape();
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 === 0 ? outer : inner;
-    const a = -Math.PI / 2 + i * Math.PI / points;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r;
-    i === 0 ? s.moveTo(x, y) : s.lineTo(x, y);
-  }
-  s.closePath();
-  return s;
-}
-const starGroup = new THREE.Group();
-starGroup.position.y = CFG.treeHeight / 2 + 9.5;
-treeGroup.add(starGroup);
-const STAR_WHITE = new THREE.Color(0xffffff);
-const starMat = new THREE.MeshBasicMaterial({ color: pal.star.clone().lerp(STAR_WHITE, 0.45), side: THREE.DoubleSide, toneMapped: false });
-const star = new THREE.Mesh(
-  new THREE.ExtrudeGeometry(starShape(6.2, 2.7), { depth: 0.9, bevelEnabled: true, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 2 }),
-  starMat
-);
-starGroup.add(star);
-const starGlow = makeGlowSprite(pal.star.clone(), 24, 0.22);
-starGroup.add(starGlow);
-const starRays = [];
-for (const rot of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) {
-  const r = makeGlowSprite(pal.star.clone(), 1, 0.1);
-  r.scale.set(2.5, 28, 1);
-  r.material.rotation = rot;
-  starGroup.add(r); starRays.push(r);
-}
+// 3D Moravian / Bethlehem star + radiating "dome of light" strings
+const topper = createTopper({
+  glowTex, pal, treeGroup,
+  treeHeight: CFG.treeHeight, treeRadius: CFG.treeRadius,
+});
 
 // twinkling fairy lights along a spiral
 const lights = [];
@@ -398,9 +376,8 @@ function applyPalette(p) {
   }
   geo.attributes.aColor.needsUpdate = true;
 
-  starMat.color.copy(p.star).lerp(STAR_WHITE, 0.45);
-  starGlow.material.color.copy(p.star);
-  starRays.forEach((r) => r.material.color.copy(p.star));
+  topper.applyPalette(p);
+  scenery.applyPalette(p);
   bgStars.material.color.copy(p.a3).multiplyScalar(0.7);
   snowMat.color.copy(p.snow);
   bokeh.forEach((b) => b.material.color.copy(p.bokeh));
@@ -739,18 +716,9 @@ function animate() {
   treeGroup.rotation.y = rotation;
   treeGroup.rotation.x = pitch;
 
-  // star: always face the camera, gentle sway + pulse, soft rays
-  starGroup.rotation.y = -rotation;
-  starGroup.rotation.x = -pitch;
-  star.rotation.z = Math.sin(time * 0.35) * 0.1;
-  const pulse = 1 + Math.sin(time * 2.4) * 0.08;
-  star.scale.set(pulse, pulse, pulse);
-  starGlow.material.opacity = 0.2 + Math.sin(time * 2.4) * 0.06;
-  starGlow.scale.setScalar(24 * pulse);
-  starRays.forEach((r, i) => {
-    r.material.opacity = 0.09 + Math.sin(time * 1.6 + i * 1.4) * 0.05;
-    r.scale.set(2.5, 28 * pulse, 1);
-  });
+  // star topper + radiating light strings
+  topper.update({ time, morph, rotation, pitch });
+  scenery.update(time, dt, morph);
 
   // twinkling lights
   lights.forEach((l) => {
