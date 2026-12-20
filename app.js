@@ -554,6 +554,7 @@ function hideFocus() {
   focusedIndex = -1;
 }
 function nextFocus() { if (focusedIndex >= 0) showFocus(focusedIndex + 1); }
+function prevFocus() { if (focusedIndex >= 0) showFocus(focusedIndex - 1 + photoTextures.length); }
 
 let dragging = false, lastX = 0, lastY = 0, pitch = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
@@ -605,7 +606,13 @@ $('cleanExit').addEventListener('click', () => setClean(false));
 addEventListener('pointermove', peekClean, { passive: true });
 addEventListener('pointerdown', peekClean, { passive: true });
 canvas.addEventListener('dblclick', () => setClean(false));
-$('photoFocus').addEventListener('click', nextFocus);
+// Photo viewer: clicking the photo advances, everything else offers a clear way out.
+$('photoFocus').addEventListener('click', (e) => { if (e.target === $('photoFocus')) hideFocus(); });
+$('focusImg').addEventListener('click', nextFocus);
+$('focusClose').addEventListener('click', hideFocus);
+$('focusExit').addEventListener('click', hideFocus);
+$('focusPrev').addEventListener('click', prevFocus);
+$('focusNext').addEventListener('click', nextFocus);
 
 function togglePanel(force) {
   const p = $('settingsPanel');
@@ -629,6 +636,8 @@ addEventListener('keydown', (e) => {
   if (k === 't') setForm(true);
   if (k === 's') setForm(false);
   if (k === 'p' && photoTextures.length) showFocus(focusedIndex < 0 ? 0 : focusedIndex + 1);
+  if (e.key === 'ArrowRight' && focusedIndex >= 0) nextFocus();
+  if (e.key === 'ArrowLeft' && focusedIndex >= 0) prevFocus();
   if (k === 'h') setClean(!document.body.classList.contains('clean'));
   if (['1', '2', '3', '4'].includes(e.key)) setTheme(THEMES[Number(e.key) - 1].id);
   if (e.key === ' ') { e.preventDefault(); toggleForm(); }
@@ -707,17 +716,26 @@ function classifyGesture(lm) {
   if (nd(4, 8) < 0.42) gesture = 'pinch';
   else if (extended >= 4) gesture = 'open';
   else if (extended <= 1) gesture = 'fist';
+  else if (extended === 2) gesture = 'peace';
   return gesture;
 }
 
 function applyGesture(g) {
-  if (performance.now() < gestureCooldown) return;
-  if (g === 'fist') { setForm(true); setGuideActive(0); gestureCooldown = performance.now() + 500; }
-  else if (g === 'open') { setForm(false); setGuideActive(1); gestureCooldown = performance.now() + 500; }
-  else if (g === 'pinch') {
-    if (focusedIndex >= 0) nextFocus(); else showFocus(0);
-    setGuideActive(2);
-    gestureCooldown = performance.now() + 900;
+  const now = performance.now();
+  if (now < gestureCooldown) return;
+  const inFocus = focusedIndex >= 0;
+  // While a photo is open, ANY non-pinch gesture lets you back out — no dead end.
+  if (g === 'fist') {
+    if (inFocus) hideFocus();
+    setForm(true); setGuideActive(0); gestureCooldown = now + 500;
+  } else if (g === 'open') {
+    if (inFocus) hideFocus();
+    setForm(false); setGuideActive(1); gestureCooldown = now + 500;
+  } else if (g === 'pinch') {
+    if (inFocus) nextFocus(); else showFocus(0);
+    setGuideActive(2); gestureCooldown = now + 900;
+  } else if (g === 'peace' && inFocus) {
+    prevFocus(); setGuideActive(3); gestureCooldown = now + 700;
   }
 }
 

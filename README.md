@@ -5,12 +5,13 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 
 **Live:** https://nzaitest.github.io/magic-christmas-tree/
 
-- Fist → gather the tree · Open palm → scatter into stars · Pinch → view your photos
+- Gestures: **fist** → gather the tree · **open palm** → scatter into stars · **pinch** → open photos / next photo · **two fingers (V)** → previous photo.
+  While a photo is open, **open palm or fist exits** the viewer, so gestures can never leave you stuck. Clicking the photo advances, clicking the backdrop, the ✕ button, "Back to tree" or `Esc` exits.
 - Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
 - 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
 - Scene: warm golden 3D Moravian / Bethlehem star topper (8 faceted rays around a solid five-pointed core, bulbs at the ray tips), aurora haze, moon, distant pine silhouettes, snow, bokeh and shooting stars — all theme-aware.
-- Keyboard: `T` gather · `S` scatter · `Space` toggle · `P` photos · `1`–`4` themes · `M` music · `H` or `Esc` clean view.
+- Keyboard: `T` gather · `S` scatter · `Space` toggle · `P` open photos · `←` / `→` browse photos · `1`–`4` themes · `M` music · `H` or `Esc` clean view.
 - Clean view hides all chrome but never traps you: a faint **Exit clean view** button stays in the top-right, `Esc` / `H` / double-click exit, and moving the pointer or tapping briefly reveals the full controls again.
 - No build step: plain HTML + CSS + ES modules + Three.js from CDN.
 
