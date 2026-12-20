@@ -44,6 +44,7 @@ function paletteFromTheme(th) {
     a2: new THREE.Color(th.accents[1]),
     a3: new THREE.Color(th.accents[2]),
     star: new THREE.Color(th.star),
+    starGold: new THREE.Color(th.starGold),
     snow: new THREE.Color(th.snow),
     bokeh: new THREE.Color(th.bokeh),
     lights: th.lights.map((c) => new THREE.Color(c)),
@@ -61,7 +62,8 @@ function clonePal(p) {
     gifts: p.gifts.map((c) => c.clone()),
     bg: p.bg.clone(), fog: p.fog.clone(), primary: p.primary.clone(),
     a1: p.a1.clone(), a2: p.a2.clone(), a3: p.a3.clone(),
-    star: p.star.clone(), snow: p.snow.clone(), bokeh: p.bokeh.clone(),
+    star: p.star.clone(), starGold: p.starGold.clone(),
+    snow: p.snow.clone(), bokeh: p.bokeh.clone(),
   };
 }
 function lerpPal(a, b, k) {
@@ -72,7 +74,7 @@ function lerpPal(a, b, k) {
     ornaments: a.ornaments.map((c, i) => c.clone().lerp(b.ornaments[i], k)),
     gifts: a.gifts.map((c, i) => c.clone().lerp(b.gifts[i], k)),
   };
-  for (const key of ['bg', 'fog', 'primary', 'a1', 'a2', 'a3', 'star', 'snow', 'bokeh']) {
+  for (const key of ['bg', 'fog', 'primary', 'a1', 'a2', 'a3', 'star', 'starGold', 'snow', 'bokeh']) {
     out[key] = a[key].clone().lerp(b[key], k);
   }
   return out;
@@ -286,7 +288,7 @@ treeGroup.add(trunk);
 // 3D Moravian / Bethlehem star + radiating "dome of light" strings
 const topper = createTopper({
   glowTex, pal, treeGroup,
-  treeHeight: CFG.treeHeight, treeRadius: CFG.treeRadius,
+  treeHeight: CFG.treeHeight,
 });
 
 // twinkling fairy lights along a spiral
@@ -304,7 +306,7 @@ for (let i = 0; i < CFG.lightCount; i++) {
   treeGroup.add(sp); lights.push(sp);
 }
 const garlandMat = new THREE.LineBasicMaterial({
-  color: pal.primary.clone(), transparent: true, opacity: 0.3,
+  color: pal.primary.clone(), transparent: true, opacity: 0.18,
   blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
 });
 const garland = new THREE.Line(new THREE.BufferGeometry().setFromPoints(garlandPts), garlandMat);
@@ -728,7 +730,7 @@ function animate() {
     l.visible = morph < 0.9;
   });
   garland.visible = morph < 0.9;
-  garlandMat.opacity = 0.3 * (1 - morph);
+  garlandMat.opacity = 0.18 * (1 - morph);
   ornaments.forEach((o) => {
     o.visible = morph < 0.7;
     o.userData.cap.visible = o.visible;
