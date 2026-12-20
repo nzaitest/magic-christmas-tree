@@ -88,6 +88,19 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 body.clean .topbar, body.clean .controls, body.clean .gesture-guide, body.clean .privacy-note,
 body.clean .camera-pip, body.clean .panel, body.clean .now-playing { opacity: 0; pointer-events: none; }
 
+/* Clean view always keeps a visible (but unobtrusive) way out */
+.clean-exit { position: fixed; top: 20px; right: 26px; z-index: 26; display: none; align-items: center; gap: 10px; font-size: 11px; letter-spacing: .06em; color: var(--text); background: rgba(18,22,38,.55); border: 1px solid rgba(var(--accent-rgb), .25); padding: 8px 14px; border-radius: 20px; backdrop-filter: blur(8px); cursor: pointer; font-family: inherit; opacity: .42; transition: opacity .35s, background .25s, border-color .25s; }
+.clean-exit:hover, .clean-exit:focus-visible { opacity: 1; background: rgba(18,22,38,.9); border-color: rgba(var(--accent-rgb), .7); }
+.clean-exit .kbd { font-size: 10px; color: #8f8d7c; letter-spacing: .04em; }
+body.clean .clean-exit { display: inline-flex; }
+body.clean #cleanBtn { background: rgba(var(--accent-rgb), .9); color: #1a1508; border-color: var(--accent); }
+
+/* Moving the pointer (or touching) briefly reveals the full UI, then it fades again */
+body.clean.clean-peek .topbar, body.clean.clean-peek .controls, body.clean.clean-peek .gesture-guide,
+body.clean.clean-peek .privacy-note, body.clean.clean-peek .camera-pip, body.clean.clean-peek .now-playing { opacity: 1; }
+body.clean.clean-peek .controls, body.clean.clean-peek .top-actions { pointer-events: auto; }
+body.clean.clean-peek .clean-exit { opacity: .85; top: 76px; }
+
 @media (min-width: 900px) {
   .controls { flex-wrap: nowrap; }
 }
@@ -109,4 +122,6 @@ body.clean .camera-pip, body.clean .panel, body.clean .now-playing { opacity: 0;
   .privacy-note { display: none; }
   .now-playing { right: 12px; bottom: 78px; font-size: 9px; }
   .camera-pip { width: 110px; height: 82px; right: 12px; bottom: 150px; }
+  .clean-exit { top: 14px; right: 14px; font-size: 10px; padding: 7px 11px; }
+  body.clean.clean-peek .clean-exit { top: 56px; opacity: .85; }
 }

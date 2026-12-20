@@ -10,6 +10,8 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
 - 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
 - Scene: warm golden 3D Moravian / Bethlehem star topper (8 faceted rays around a solid five-pointed core, bulbs at the ray tips), aurora haze, moon, distant pine silhouettes, snow, bokeh and shooting stars — all theme-aware.
+- Keyboard: `T` gather · `S` scatter · `Space` toggle · `P` photos · `1`–`4` themes · `M` music · `H` or `Esc` clean view.
+- Clean view hides all chrome but never traps you: a faint **Exit clean view** button stays in the top-right, `Esc` / `H` / double-click exit, and moving the pointer or tapping briefly reveals the full controls again.
 - No build step: plain HTML + CSS + ES modules + Three.js from CDN.
 
 ## Music credits / 音乐授权

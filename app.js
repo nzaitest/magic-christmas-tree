@@ -574,7 +574,37 @@ canvas.addEventListener('click', () => {
 $('photoInput').addEventListener('change', (e) => { loadPhotos(e.target.files); e.target.value = ''; });
 $('videoInput').addEventListener('change', (e) => { loadVideo(e.target.files[0]); e.target.value = ''; });
 $('formBtn').addEventListener('click', toggleForm);
-$('cleanBtn').addEventListener('click', () => document.body.classList.toggle('clean'));
+// Clean view: hide all chrome, but never trap the user — keep several ways out.
+let cleanPeekTimer = 0;
+function peekClean() {
+  if (!document.body.classList.contains('clean')) return;
+  document.body.classList.add('clean-peek');
+  clearTimeout(cleanPeekTimer);
+  cleanPeekTimer = setTimeout(() => {
+    // keep the controls reachable while the pointer rests on them
+    if (document.querySelector('.controls:hover, .top-actions:hover, .panel:hover, .clean-exit:hover')) {
+      peekClean();
+      return;
+    }
+    document.body.classList.remove('clean-peek');
+  }, 2600);
+}
+function setClean(on) {
+  document.body.classList.toggle('clean', on);
+  clearTimeout(cleanPeekTimer);
+  if (on) {
+    togglePanel(false);
+    hideFocus();
+    toast(t('toastCleanOn'));
+  } else {
+    document.body.classList.remove('clean-peek');
+  }
+}
+$('cleanBtn').addEventListener('click', () => setClean(!document.body.classList.contains('clean')));
+$('cleanExit').addEventListener('click', () => setClean(false));
+addEventListener('pointermove', peekClean, { passive: true });
+addEventListener('pointerdown', peekClean, { passive: true });
+canvas.addEventListener('dblclick', () => setClean(false));
 $('photoFocus').addEventListener('click', nextFocus);
 
 function togglePanel(force) {
@@ -594,12 +624,12 @@ function setCameraLabel(on) {
 window.addEventListener('mct:langchange', () => setCameraLabel(cameraOn));
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { hideFocus(); togglePanel(false); }
+  if (e.key === 'Escape') { hideFocus(); togglePanel(false); setClean(false); }
   const k = e.key.toLowerCase();
   if (k === 't') setForm(true);
   if (k === 's') setForm(false);
   if (k === 'p' && photoTextures.length) showFocus(focusedIndex < 0 ? 0 : focusedIndex + 1);
-  if (k === 'h') document.body.classList.toggle('clean');
+  if (k === 'h') setClean(!document.body.classList.contains('clean'));
   if (['1', '2', '3', '4'].includes(e.key)) setTheme(THEMES[Number(e.key) - 1].id);
   if (e.key === ' ') { e.preventDefault(); toggleForm(); }
 });
