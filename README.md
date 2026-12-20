@@ -5,15 +5,42 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 
 **Live:** https://nzaitest.github.io/magic-christmas-tree/
 
-- Gestures: **fist** → gather the tree · **open palm** → scatter into stars · **pinch** → open photos / next photo · **two fingers (V)** → previous photo.
-  While a photo is open, **open palm or fist exits** the viewer, so gestures can never leave you stuck. Clicking the photo advances, clicking the backdrop, the ✕ button, "Back to tree" or `Esc` exits.
+- Gestures: **fist** → gather the tree · **open palm** → scatter into stars · **pinch** → open photos / next photo · **two fingers (V)** → next theme (or previous photo while viewing).
+  While a photo is open, **open palm or fist exits** the viewer, so gestures can never leave you stuck. Clicking the photo advances, clicking the backdrop, the ✕ button or "Back to tree" exits.
+  Gestures are **stable and edge-triggered**: three matching frames are required, holding a pose fires once, and taking your hand away re-arms it — important when the camera sits across the room.
 - Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
 - 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
 - Scene: warm golden 3D Moravian / Bethlehem star topper (8 faceted rays around a solid five-pointed core, bulbs at the ray tips), aurora haze, moon, distant pine silhouettes, snow, bokeh and shooting stars — all theme-aware.
-- Keyboard: `T` gather · `S` scatter · `Space` toggle · `P` open photos · `←` / `→` browse photos · `1`–`4` themes · `M` music · `H` or `Esc` clean view.
+- Keyboard (optional, never required): `T` gather · `S` scatter · `Space` toggle · `P` open photos · `←` / `→` browse photos · `1`–`4` themes · `M` music · `H` or `Esc` clean view.
 - Clean view hides all chrome but never traps you: a faint **Exit clean view** button stays in the top-right, `Esc` / `H` / double-click exit, and moving the pointer or tapping briefly reveals the full controls again.
 - No build step: plain HTML + CSS + ES modules + Three.js from CDN.
+
+## TV / big-screen, no keyboard / 电视与电脑大屏
+
+The main target is a PC or a TV with a webcam (e.g. a Chromium kiosk on a desk/TV box), where nobody wants to reach for a keyboard.
+
+**One tap: the `TV mode` button** (or open `?tv=1`) does everything at once:
+
+- requests fullscreen, enlarges every button, label, theme swatch, setting and the gesture legend for sofa distance;
+- starts the camera + on-device gesture recognition automatically, and enlarges the camera preview so you can aim your hand;
+- keeps the screen awake with the Wake Lock API and hides a parked mouse pointer (it returns on any movement);
+- shows a live gesture HUD on the camera preview, and gives every button a high-contrast focus ring for remote/tab navigation.
+
+`Esc` or exiting fullscreen also leaves TV mode, so the enlarged UI never traps you.
+
+**No keyboard needed for anything:** every shortcut has a big on-screen equivalent — `View photos`, `Gather / Scatter`, `Clean view` (with a permanent exit button), `◈` next theme, `♪` music, track list and volume, `EN/中文`, `⚙` panel — there is no text input anywhere. In clean view, any gesture or pointer movement reveals the controls again. The only unavoidable pointer action is picking local photo/video files in the browser's file dialog (a browser security rule); photos themselves are never uploaded.
+
+For a self-starting TV box (KDE + Chromium on the PVE host), a kiosk launcher can be:
+
+```bash
+chromium --kiosk --noerrdialogs --disable-session-crashed-bubble \
+  --use-fake-ui-for-media-stream \
+  --autoplay-policy=no-user-gesture-required \
+  "https://nzaitest.github.io/magic-christmas-tree/?tv=1"
+```
+
+`--use-fake-ui-for-media-stream` auto-grants **this** camera permission — use it only on your own living-room box. Fullscreen may still need one click on the first visit, depending on the browser; gesture recognition, big UI and wake lock work regardless. Locally granted camera permission is remembered by the browser for the HTTPS origin.
 
 ## Music credits / 音乐授权
 

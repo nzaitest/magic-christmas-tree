@@ -34,6 +34,7 @@
         <span class="lock"></span> <span data-i18n="privacyBadge">隐私优先 · 照片不上传</span>
       </div>
       <button class="icon-btn" id="musicBtn" title="Music">♪</button>
+      <button class="icon-btn" id="themeBtn" data-i18n-title="themeNextTitle" title="切换主题">◈</button>
       <button class="icon-btn text-btn" id="langBtn" data-i18n-title="langSwitchTitle" title="Switch to English">EN</button>
       <button class="icon-btn" id="settingsBtn" data-i18n-title="settings" title="设置">⚙</button>
     </div>
@@ -69,13 +70,14 @@
   <div class="camera-pip" id="cameraPip">
     <video id="cameraVideo" playsinline muted></video>
     <div class="pip-label" data-i18n="pipLabel">手势感应</div>
+    <div class="pip-gesture" id="pipGesture"></div>
   </div>
 
   <div class="gesture-guide" id="gestureGuide">
     <div class="guide-item"><span class="ico fist">✊</span><span data-i18n="guideFist">握拳 · 聚成树</span></div>
     <div class="guide-item"><span class="ico palm">✋</span><span data-i18n="guidePalm">张手 · 散成星河</span></div>
-    <div class="guide-item"><span class="ico pinch">🤏</span><span data-i18n="guidePinch">捏合 · 看照片</span></div>
-    <div class="guide-item"><span class="ico peace">✌</span><span data-i18n="guidePeace">两指 · 上一张</span></div>
+    <div class="guide-item"><span class="ico pinch">🤏</span><span data-i18n="guidePinch">捏合 · 看照片 / 下一张</span></div>
+    <div class="guide-item"><span class="ico peace">✌</span><span data-i18n="guidePeace">两指 · 换主题 / 上一张</span></div>
   </div>
 
   <button class="clean-exit" id="cleanExit">
@@ -93,14 +95,16 @@
       <span class="btn-ico">▷</span> <span data-i18n="btnVideo">上传视频</span>
     </label>
     <button class="btn" id="cameraBtn"><span class="btn-ico">◎</span> <span data-i18n="btnCameraOn" id="cameraBtnLabel">开启手势</span></button>
+    <button class="btn" id="focusOpenBtn"><span class="btn-ico">▤</span> <span data-i18n="btnViewPhotos">看照片</span></button>
     <button class="btn ghost" id="formBtn"><span class="btn-ico">⇄</span> <span data-i18n="btnForm">聚拢 / 散开</span></button>
     <button class="btn ghost" id="cleanBtn"><span class="btn-ico">◌</span> <span data-i18n="btnClean">纯净模式</span></button>
+    <button class="btn accent" id="tvBtn"><span class="btn-ico">⛶</span> <span data-i18n="btnTvOn" id="tvBtnLabel">电视模式</span></button>
   </div>
 
   <div class="photo-focus" id="photoFocus" aria-hidden="true">
     <button class="focus-close" id="focusClose" data-i18n-title="focusCloseTitle" title="关闭照片" aria-label="Close">×</button>
     <img id="focusImg" src="" alt="回忆照片" data-i18n-alt="focusAlt">
-    <div class="focus-caption" data-i18n="focusCaption">捏合或点照片换一张 · 两指上一张 · 张手 / ✕ / Esc 退出</div>
+    <div class="focus-caption" data-i18n="focusCaption">点照片或捏合下一张 · 两指上一张 · 张手 / ✕ 退出</div>
     <div class="focus-actions">
       <button class="btn ghost" id="focusPrev">‹ <span data-i18n="focusPrev">上一张</span></button>
       <button class="btn ghost" id="focusNext"><span data-i18n="focusNext">下一张</span> ›</button>

@@ -566,8 +566,9 @@ canvas.addEventListener('pointermove', (e) => {
   pitch = Math.max(-0.5, Math.min(0.5, pitch + (e.clientY - lastY) * 0.003));
   lastX = e.clientX; lastY = e.clientY;
 });
+let zoomTarget = 165;
 canvas.addEventListener('wheel', (e) => {
-  camera.position.z = Math.max(80, Math.min(260, camera.position.z + e.deltaY * 0.08));
+  zoomTarget = Math.max(80, Math.min(260, zoomTarget + e.deltaY * 0.08));
 }, { passive: true });
 canvas.addEventListener('click', () => {
   if (videoEl && !dragging) { videoEl.paused ? videoEl.play() : videoEl.pause(); }
@@ -576,6 +577,13 @@ canvas.addEventListener('click', () => {
 $('photoInput').addEventListener('change', (e) => { loadPhotos(e.target.files); e.target.value = ''; });
 $('videoInput').addEventListener('change', (e) => { loadVideo(e.target.files[0]); e.target.value = ''; });
 $('formBtn').addEventListener('click', toggleForm);
+// Every keyboard shortcut has an on-screen equivalent — no keyboard needed on a TV.
+$('focusOpenBtn').addEventListener('click', () => showFocus(focusedIndex < 0 ? 0 : focusedIndex + 1));
+function cycleTheme() {
+  const i = THEMES.findIndex((x) => x.id === theme.id);
+  setTheme(THEMES[(i + 1) % THEMES.length].id);
+}
+$('themeBtn').addEventListener('click', cycleTheme);
 // Clean view: hide all chrome, but never trap the user — keep several ways out.
 let cleanPeekTimer = 0;
 function peekClean() {
@@ -607,6 +615,71 @@ $('cleanExit').addEventListener('click', () => setClean(false));
 addEventListener('pointermove', peekClean, { passive: true });
 addEventListener('pointerdown', peekClean, { passive: true });
 canvas.addEventListener('dblclick', () => setClean(false));
+
+// ---------------------------------------------------------------------------
+// TV / big-screen mode — one tap to go fullscreen, start gestures, enlarge the
+// whole UI and keep the screen awake. Designed for a TV with a webcam, where
+// nobody wants to reach for a keyboard (KDE/Chromium kiosk startup: ?tv=1).
+// ---------------------------------------------------------------------------
+let tvOn = false;
+let wakeLock = null;
+let idleTimer = 0;
+
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* denied or unsupported: purely cosmetic, keep going */ }
+}
+function releaseWakeLock() {
+  if (wakeLock) { try { wakeLock.release(); } catch (e) { /* ignore */ } wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tvOn) requestWakeLock(); });
+
+function setTvLabel() {
+  $('tvBtnLabel').textContent = t(tvOn ? 'btnTvOff' : 'btnTvOn');
+  $('tvBtn').querySelector('.btn-ico').textContent = tvOn ? '⛝' : '⛶';
+}
+window.addEventListener('mct:langchange', setTvLabel);
+
+async function setTv(on, auto = false) {
+  tvOn = on;
+  zoomTarget = on ? 142 : 165; // fill a big screen a little more from the sofa
+  document.body.classList.toggle('tv', on);
+  $('tvBtn').classList.toggle('on', on);
+  setTvLabel();
+  if (on) {
+    requestWakeLock();
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    } catch (e) {
+      if (!auto) toast(t('toastFullscreenError'));
+    }
+    const camOk = cameraOn ? true : await toggleCamera();
+    // Never claim gestures are on if the camera was denied.
+    toast(camOk ? t('toastTvOn') : t('toastTvCameraError'), camOk ? 4200 : 7000);
+  } else {
+    releaseWakeLock();
+    document.body.classList.remove('idle');
+    clearTimeout(idleTimer);
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { /* ignore */ }
+    toast(t('toastTvOff'));
+  }
+}
+$('tvBtn').addEventListener('click', () => setTv(!tvOn));
+document.addEventListener('fullscreenchange', () => {
+  // Esc / F11 out of fullscreen also leaves TV mode, so the UI never gets stuck big.
+  if (!document.fullscreenElement && tvOn) setTv(false);
+});
+addEventListener('pointermove', () => {
+  if (!tvOn) return;
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
+}, { passive: true });
+
 // Photo viewer: clicking the photo advances, everything else offers a clear way out.
 $('photoFocus').addEventListener('click', (e) => { if (e.target === $('photoFocus')) hideFocus(); });
 $('focusImg').addEventListener('click', nextFocus);
@@ -680,14 +753,21 @@ async function toggleCamera() {
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
     cameraOn = false;
     $('cameraPip').classList.remove('on');
+    $('pipGesture').classList.remove('on');
     setCameraLabel(false);
     setGuideActive(-1);
-    return;
+    gSeen = 'none'; gFrames = 0; gFired = 'none';
+    return true;
   }
+  let stream = null;
   try {
-    toast(t('toastGestureStarting'));
-    if (!handLandmarker) await initHand();
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    // Keep the "starting" message up while the MediaPipe model downloads — on a
+    // TV this is the only feedback during the first few seconds.
+    toast(t('toastGestureStarting'), 20000);
+    [stream] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }),
+      handLandmarker ? Promise.resolve() : initHand(),
+    ]);
     const v = $('cameraVideo');
     v.srcObject = stream;
     await v.play();
@@ -695,9 +775,12 @@ async function toggleCamera() {
     $('cameraPip').classList.add('on');
     setCameraLabel(true);
     toast(t('toastGestureOn'));
+    return true;
   } catch (err) {
     console.error(err);
-    toast(t('toastCameraError'));
+    if (stream) stream.getTracks().forEach((tr) => tr.stop());
+    toast(t('toastCameraError'), 5000);
+    return false;
   }
 }
 $('cameraBtn').addEventListener('click', toggleCamera);
@@ -725,19 +808,46 @@ function applyGesture(g) {
   const now = performance.now();
   if (now < gestureCooldown) return;
   const inFocus = focusedIndex >= 0;
+  // In clean view a gesture also brings the controls back — no keyboard needed.
+  if (document.body.classList.contains('clean')) peekClean();
   // While a photo is open, ANY non-pinch gesture lets you back out — no dead end.
   if (g === 'fist') {
     if (inFocus) hideFocus();
-    setForm(true); setGuideActive(0); gestureCooldown = now + 500;
+    setForm(true); gestureCooldown = now + 500;
   } else if (g === 'open') {
     if (inFocus) hideFocus();
-    setForm(false); setGuideActive(1); gestureCooldown = now + 500;
+    setForm(false); gestureCooldown = now + 500;
   } else if (g === 'pinch') {
     if (inFocus) nextFocus(); else showFocus(0);
-    setGuideActive(2); gestureCooldown = now + 900;
-  } else if (g === 'peace' && inFocus) {
-    prevFocus(); setGuideActive(3); gestureCooldown = now + 700;
+    gestureCooldown = now + 900;
+  } else if (g === 'peace') {
+    if (inFocus) prevFocus(); else cycleTheme();
+    gestureCooldown = now + 700;
   }
+  setHud(t({ fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' }[g]));
+}
+
+// Stable, edge-triggered gestures: a TV camera sits metres away, so a single
+// shaky frame must never fire an action, and holding a pose must not repeat it.
+const GESTURE_IDX = { fist: 0, open: 1, pinch: 2, peace: 3 };
+const STABLE_FRAMES = 3;
+let gSeen = 'none', gFrames = 0, gFired = 'none';
+let hudTimer = 0;
+function setHud(text) {
+  const el = $('pipGesture');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(hudTimer);
+  hudTimer = setTimeout(() => el.classList.remove('on'), 1800);
+}
+function feedGesture(g) {
+  if (g === gSeen) gFrames++; else { gSeen = g; gFrames = 1; }
+  setGuideActive(g in GESTURE_IDX ? GESTURE_IDX[g] : -1);
+  if (gFrames < STABLE_FRAMES) return;
+  if (g === 'none') { gFired = 'none'; return; }  // hand away = re-arm
+  if (g === gFired) return;                       // hold pose = fire once only
+  gFired = g;
+  applyGesture(g);
 }
 
 // ---------------------------------------------------------------------------
@@ -762,6 +872,7 @@ function animate() {
 
   morph += (morphTarget - morph) * Math.min(1, dt * 2.8);
   treeMat.uniforms.uMorph.value = morph;
+  camera.position.z += (zoomTarget - camera.position.z) * Math.min(1, dt * 3);
 
   rotation += rotSpeed;
   treeGroup.rotation.y = rotation;
@@ -819,7 +930,7 @@ function animate() {
       lastVideoTime = v.currentTime;
       try {
         const res = handLandmarker.detectForVideo(v, performance.now());
-        if (res.landmarks && res.landmarks.length) applyGesture(classifyGesture(res.landmarks[0]));
+        feedGesture(res.landmarks && res.landmarks.length ? classifyGesture(res.landmarks[0]) : 'none');
       } catch (e) { /* skip frame */ }
     }
   }
@@ -839,5 +950,19 @@ applyI18n();
 initAudio();
 initAnalytics();
 setCameraLabel(false);
+setTvLabel();
 animate();
 requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('hide')));
+
+// ?tv=1 lets a TV box launch Chromium straight into the show (kiosk mode).
+// On a large desktop screen, offer the one-tap TV mode once per session.
+if (new URLSearchParams(location.search).get('tv') === '1') {
+  setTimeout(() => setTv(true, true), 900);
+} else if (innerWidth >= 1500 && matchMedia('(pointer: fine)').matches) {
+  try {
+    if (!sessionStorage.getItem('mct-tv-hint')) {
+      sessionStorage.setItem('mct-tv-hint', '1');
+      setTimeout(() => toast(t('toastTvHint'), 5200), 2600);
+    }
+  } catch (e) { /* storage blocked: skip the hint */ }
+}
