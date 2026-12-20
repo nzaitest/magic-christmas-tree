@@ -88,6 +88,10 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 body.clean .topbar, body.clean .controls, body.clean .gesture-guide, body.clean .privacy-note,
 body.clean .camera-pip, body.clean .panel, body.clean .now-playing { opacity: 0; pointer-events: none; }
 
+@media (min-width: 900px) {
+  .controls { flex-wrap: nowrap; }
+}
+
 @media (max-width: 640px) {
   .topbar { padding: 14px; }
   .brand-title { font-size: 17px; letter-spacing: .14em; }
