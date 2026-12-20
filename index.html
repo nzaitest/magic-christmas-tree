@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>拾光圣诞树 · Magic Christmas Tree</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="loading" class="loading">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">正在点亮圣诞树…</div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-title">MERRY CHRISTMAS</div>
+      <div class="brand-sub">拾光圣诞树 · 用手势点亮回忆</div>
+    </div>
+    <div class="privacy-badge" title="你的照片和视频只在本机处理，不会上传到任何服务器">
+      <span class="lock"></span> 隐私优先 · 照片不上传
+    </div>
+  </header>
+
+  <div class="camera-pip" id="cameraPip">
+    <video id="cameraVideo" playsinline muted></video>
+    <div class="pip-label">手势感应</div>
+  </div>
+
+  <div class="gesture-guide" id="gestureGuide">
+    <div class="guide-item"><span class="ico fist">✊</span><span>握拳 · 聚成树</span></div>
+    <div class="guide-item"><span class="ico palm">✋</span><span>张手 · 散成星河</span></div>
+    <div class="guide-item"><span class="ico pinch">🤏</span><span>捏合 · 看照片</span></div>
+  </div>
+
+  <div class="controls" id="controls">
+    <label class="btn primary">
+      <input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <span class="btn-ico">▣</span> 上传照片
+    </label>
+    <label class="btn">
+      <input type="file" id="videoInput" accept="video/*" hidden>
+      <span class="btn-ico">▷</span> 上传视频
+    </label>
+    <button class="btn" id="cameraBtn"><span class="btn-ico">◎</span> 开启手势</button>
+    <button class="btn ghost" id="formBtn"><span class="btn-ico">⇄</span> 聚拢 / 散开</button>
+    <button class="btn ghost" id="cleanBtn"><span class="btn-ico">◌</span> 纯净模式</button>
+  </div>
+
+  <div class="photo-focus" id="photoFocus" aria-hidden="true">
+    <img id="focusImg" src="" alt="回忆照片">
+    <div class="focus-caption">再次捏合或点击切换 · 按 Esc 关闭</div>
+  </div>
+
+  <div class="privacy-note" id="privacyNote">
+    <strong>你的回忆只属于你。</strong>
+    照片和视频通过浏览器本地地址播放，刷新即消失；摄像头画面只在本机用于识别手势，不录制、不上传。本站没有服务器存储，也没有账号与付费。
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
