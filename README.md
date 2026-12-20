@@ -1,0 +1,29 @@
+# Magic Christmas Tree / 拾光圣诞树
+
+A gesture-controlled particle Christmas tree, made as a small free gift for Christmas.
+纯公益、零存储的手势粒子圣诞树 —— 一个送给所有人的圣诞小礼物。
+
+**Live:** https://nzaitest.github.io/magic-christmas-tree/
+
+- Fist → gather the tree · Open palm → scatter into stars · Pinch → view your photos
+- Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
+- Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.
+- 4 themes (Classic Gold / Winter Frost / Candy Wonderland / Pine & Amber), Chinese + English UI, 4 royalty-free Christmas tracks.
+- No build step: plain HTML + CSS + ES modules + Three.js from CDN.
+
+## Music credits / 音乐授权
+
+All tracks are **public domain** or **free for commercial use with no attribution required**. They are hosted inside this repo (no third-party calls) and transcoded to 96 kbps MP3 to keep the site small.
+
+| Track | Author / source | License |
+| --- | --- | --- |
+| Carol of the Bells | Michel Rondeau · [Orange Free Sounds](https://www.orangefreesounds.com/carol-of-the-bells-song/) | Public Domain |
+| We Wish You a Merry Christmas | United States Marine Band · [Chosic](https://www.chosic.com/download-audio/25729/) | Public domain / free to use without attribution |
+| Jingle Bells | Mystery Mammal · [Chosic](https://www.chosic.com/download-audio/29595/) | Free for commercial use without attribution |
+| No Room at the Inn | TRG Banks · [Chosic](https://www.chosic.com/download-audio/24314/) | Free for commercial use without attribution |
+
+The site itself uses Three.js and MediaPipe Tasks Vision from CDN (MIT / Apache-2.0 respectively).
+
+## Deploy
+
+Push to `main` — the GitHub Actions workflow publishes the static files to GitHub Pages.

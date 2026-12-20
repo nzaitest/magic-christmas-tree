@@ -1,0 +1,144 @@
+// ---------------------------------------------------------------------------
+// i18n — Chinese / English, persisted in localStorage
+// ---------------------------------------------------------------------------
+const DICT = {
+  zh: {
+    htmlLang: 'zh-CN',
+    pageTitle: '拾光圣诞树 · Magic Christmas Tree',
+    loading: '正在点亮圣诞树…',
+    brandSub: '拾光圣诞树 · 用手势点亮回忆',
+    privacyBadge: '隐私优先 · 照片不上传',
+    privacyBadgeTitle: '你的照片和视频只在本机处理，不会上传到任何服务器',
+    pipLabel: '手势感应',
+    guideFist: '握拳 · 聚成树',
+    guidePalm: '张手 · 散成星河',
+    guidePinch: '捏合 · 看照片',
+    btnPhoto: '上传照片',
+    btnVideo: '上传视频',
+    btnCameraOn: '开启手势',
+    btnCameraOff: '关闭手势',
+    btnForm: '聚拢 / 散开',
+    btnClean: '纯净模式',
+    focusAlt: '回忆照片',
+    focusCaption: '再次捏合或点击切换 · 按 Esc 关闭',
+    privacyTitle: '你的回忆只属于你。',
+    privacyBody: '照片和视频通过浏览器本地地址播放，刷新即消失；摄像头画面只在本机用于识别手势，不录制、不上传。本站没有服务器存储，也没有账号与付费。',
+    settings: '设置',
+    settingsClose: '收起',
+    langLabel: '语言',
+    themeLabel: '圣诞主题',
+    musicLabel: '背景音乐',
+    volumeLabel: '音量',
+    creditsLabel: '音乐授权',
+    creditsBody: '以下曲目均为公有领域或「可免费商用、无需署名」，音频随本站一起托管，不依赖第三方。',
+    musicHint: '点 ♪ 开启圣诞旋律',
+    langSwitch: 'EN',
+    langSwitchTitle: 'Switch to English',
+    toastPhotosLoaded: (n) => `已挂上 ${n} 张回忆 ✨`,
+    toastGestureStarting: '正在启动手势识别…',
+    toastGestureOn: '手势已开启：握拳聚拢 / 张手散开 / 捏合看照片',
+    toastCameraError: '无法开启摄像头：请允许权限并用 HTTPS 或 localhost 打开',
+    toastVideoLoaded: '视频已放上树，点一下可暂停/播放',
+    toastVideoPending: '视频已载入，点一下画面播放',
+    toastNeedPhotos: '先上传几张照片吧',
+    toastTheme: (n) => `已切换：${n}`,
+    toastMusicOn: (n) => `♪ ${n}`,
+    toastMusicOff: '音乐已暂停',
+    toastAudioError: '音频载入失败，换一首试试',
+  },
+  en: {
+    htmlLang: 'en',
+    pageTitle: 'Magic Christmas Tree · 拾光圣诞树',
+    loading: 'Lighting up the tree…',
+    brandSub: 'Magic Christmas Tree · light up memories with a gesture',
+    privacyBadge: 'Privacy first · nothing uploaded',
+    privacyBadgeTitle: 'Your photos and videos stay on this device — nothing is sent to any server',
+    pipLabel: 'Gesture cam',
+    guideFist: 'Fist · gather',
+    guidePalm: 'Open palm · scatter',
+    guidePinch: 'Pinch · view photos',
+    btnPhoto: 'Add photos',
+    btnVideo: 'Add video',
+    btnCameraOn: 'Enable gestures',
+    btnCameraOff: 'Disable gestures',
+    btnForm: 'Gather / Scatter',
+    btnClean: 'Clean view',
+    focusAlt: 'Memory photo',
+    focusCaption: 'Pinch again or click to switch · Esc to close',
+    privacyTitle: 'Your memories stay yours.',
+    privacyBody: 'Photos and videos play from local browser URLs and vanish on refresh. Camera frames are used only on this device for gesture detection — never recorded, never uploaded. No server storage, no accounts, no payments.',
+    settings: 'Settings',
+    settingsClose: 'Close',
+    langLabel: 'Language',
+    themeLabel: 'Theme',
+    musicLabel: 'Music',
+    volumeLabel: 'Volume',
+    creditsLabel: 'Music credits',
+    creditsBody: 'All tracks are public domain or free for commercial use with no attribution required, hosted with this site — no third-party calls.',
+    musicHint: 'Tap ♪ for some Christmas cheer',
+    langSwitch: '中文',
+    langSwitchTitle: '切换到中文',
+    toastPhotosLoaded: (n) => `${n} ${n === 1 ? 'memory' : 'memories'} hung on the tree ✨`,
+    toastGestureStarting: 'Starting gesture recognition…',
+    toastGestureOn: 'Gestures on: fist to gather / open palm to scatter / pinch for photos',
+    toastCameraError: 'Camera unavailable: allow permission and open over HTTPS or localhost',
+    toastVideoLoaded: 'Video is on the tree — click to pause or play',
+    toastVideoPending: 'Video loaded — click the scene to play',
+    toastNeedPhotos: 'Add a few photos first',
+    toastTheme: (n) => `Theme: ${n}`,
+    toastMusicOn: (n) => `♪ ${n}`,
+    toastMusicOff: 'Music paused',
+    toastAudioError: 'Could not load this track, try another',
+  },
+};
+
+const STORE_KEY = 'mct-lang';
+let lang = 'zh';
+try {
+  const saved = localStorage.getItem(STORE_KEY);
+  lang = saved === 'zh' || saved === 'en'
+    ? saved
+    : (/^zh/i.test(navigator.language || '') ? 'zh' : 'en');
+} catch (e) { /* storage blocked: fall back to default */ }
+
+export function getLang() { return lang; }
+
+/** Translate a key. Values may be strings or functions (for interpolation). */
+export function t(key, ...args) {
+  const v = DICT[lang][key];
+  if (v == null) return key;
+  return typeof v === 'function' ? v(...args) : v;
+}
+
+export function themeName(theme) { return theme.name[lang]; }
+export function trackName(track) { return track.name[lang] || track.name.en; }
+
+/** Apply all data-i18n nodes plus a few attribute-based strings. */
+export function applyI18n() {
+  document.documentElement.lang = DICT[lang].htmlLang;
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    const v = t(key);
+    if (typeof v === 'string') el.textContent = v;
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+    el.alt = t(el.dataset.i18nAlt);
+  });
+  const sw = document.getElementById('langBtn');
+  if (sw) {
+    sw.textContent = t('langSwitch');
+    sw.title = t('langSwitchTitle');
+  }
+}
+
+export function toggleLang() {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  try { localStorage.setItem(STORE_KEY, lang); } catch (e) { /* ignore */ }
+  applyI18n();
+  window.dispatchEvent(new CustomEvent('mct:langchange', { detail: { lang } }));
+  return lang;
+}

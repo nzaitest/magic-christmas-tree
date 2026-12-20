@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>拾光圣诞树 · Magic Christmas Tree</title>
+<meta name="description" content="A gesture-controlled particle Christmas tree. Your photos and videos stay on your device — nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 {
@@ -19,56 +21,90 @@
 
   <div id="loading" class="loading">
     <div class="loading-spinner"></div>
-    <div class="loading-text">正在点亮圣诞树…</div>
+    <div class="loading-text" data-i18n="loading">正在点亮圣诞树…</div>
   </div>
 
   <header class="topbar">
     <div class="brand">
       <div class="brand-title">MERRY CHRISTMAS</div>
-      <div class="brand-sub">拾光圣诞树 · 用手势点亮回忆</div>
+      <div class="brand-sub" data-i18n="brandSub">拾光圣诞树 · 用手势点亮回忆</div>
     </div>
-    <div class="privacy-badge" title="你的照片和视频只在本机处理，不会上传到任何服务器">
-      <span class="lock"></span> 隐私优先 · 照片不上传
+    <div class="top-actions">
+      <div class="privacy-badge" data-i18n-title="privacyBadgeTitle" title="你的照片和视频只在本机处理，不会上传到任何服务器">
+        <span class="lock"></span> <span data-i18n="privacyBadge">隐私优先 · 照片不上传</span>
+      </div>
+      <button class="icon-btn" id="musicBtn" title="Music">♪</button>
+      <button class="icon-btn text-btn" id="langBtn" data-i18n-title="langSwitchTitle" title="Switch to English">EN</button>
+      <button class="icon-btn" id="settingsBtn" data-i18n-title="settings" title="设置">⚙</button>
     </div>
   </header>
 
+  <aside class="panel" id="settingsPanel" aria-hidden="true">
+    <div class="panel-head">
+      <strong data-i18n="settings">设置</strong>
+      <button class="panel-close" id="panelClose" aria-label="Close">×</button>
+    </div>
+
+    <section class="panel-section">
+      <div class="section-label" data-i18n="themeLabel">圣诞主题</div>
+      <div class="theme-list" id="themeList"></div>
+      <div class="theme-name" id="themeName"></div>
+    </section>
+
+    <section class="panel-section">
+      <div class="section-label" data-i18n="musicLabel">背景音乐</div>
+      <div class="track-list" id="trackList"></div>
+      <div class="volume-row">
+        <span data-i18n="volumeLabel">音量</span>
+        <input type="range" id="volume" min="0" max="100" value="45" aria-label="Volume">
+      </div>
+    </section>
+
+    <section class="panel-section credits">
+      <div class="section-label" data-i18n="creditsLabel">音乐授权</div>
+      <p data-i18n="creditsBody">以下曲目均为公有领域或「可免费商用、无需署名」，音频随本站一起托管，不依赖第三方。</p>
+    </section>
+  </aside>
+
   <div class="camera-pip" id="cameraPip">
     <video id="cameraVideo" playsinline muted></video>
-    <div class="pip-label">手势感应</div>
+    <div class="pip-label" data-i18n="pipLabel">手势感应</div>
   </div>
 
   <div class="gesture-guide" id="gestureGuide">
-    <div class="guide-item"><span class="ico fist">✊</span><span>握拳 · 聚成树</span></div>
-    <div class="guide-item"><span class="ico palm">✋</span><span>张手 · 散成星河</span></div>
-    <div class="guide-item"><span class="ico pinch">🤏</span><span>捏合 · 看照片</span></div>
+    <div class="guide-item"><span class="ico fist">✊</span><span data-i18n="guideFist">握拳 · 聚成树</span></div>
+    <div class="guide-item"><span class="ico palm">✋</span><span data-i18n="guidePalm">张手 · 散成星河</span></div>
+    <div class="guide-item"><span class="ico pinch">🤏</span><span data-i18n="guidePinch">捏合 · 看照片</span></div>
   </div>
 
   <div class="controls" id="controls">
     <label class="btn primary">
       <input type="file" id="photoInput" accept="image/*" multiple hidden>
-      <span class="btn-ico">▣</span> 上传照片
+      <span class="btn-ico">▣</span> <span data-i18n="btnPhoto">上传照片</span>
     </label>
     <label class="btn">
       <input type="file" id="videoInput" accept="video/*" hidden>
-      <span class="btn-ico">▷</span> 上传视频
+      <span class="btn-ico">▷</span> <span data-i18n="btnVideo">上传视频</span>
     </label>
-    <button class="btn" id="cameraBtn"><span class="btn-ico">◎</span> 开启手势</button>
-    <button class="btn ghost" id="formBtn"><span class="btn-ico">⇄</span> 聚拢 / 散开</button>
-    <button class="btn ghost" id="cleanBtn"><span class="btn-ico">◌</span> 纯净模式</button>
+    <button class="btn" id="cameraBtn"><span class="btn-ico">◎</span> <span data-i18n="btnCameraOn" id="cameraBtnLabel">开启手势</span></button>
+    <button class="btn ghost" id="formBtn"><span class="btn-ico">⇄</span> <span data-i18n="btnForm">聚拢 / 散开</span></button>
+    <button class="btn ghost" id="cleanBtn"><span class="btn-ico">◌</span> <span data-i18n="btnClean">纯净模式</span></button>
   </div>
 
   <div class="photo-focus" id="photoFocus" aria-hidden="true">
-    <img id="focusImg" src="" alt="回忆照片">
-    <div class="focus-caption">再次捏合或点击切换 · 按 Esc 关闭</div>
+    <img id="focusImg" src="" alt="回忆照片" data-i18n-alt="focusAlt">
+    <div class="focus-caption" data-i18n="focusCaption">再次捏合或点击切换 · 按 Esc 关闭</div>
   </div>
 
   <div class="privacy-note" id="privacyNote">
-    <strong>你的回忆只属于你。</strong>
-    照片和视频通过浏览器本地地址播放，刷新即消失；摄像头画面只在本机用于识别手势，不录制、不上传。本站没有服务器存储，也没有账号与付费。
+    <strong data-i18n="privacyTitle">你的回忆只属于你。</strong>
+    <span data-i18n="privacyBody">照片和视频通过浏览器本地地址播放，刷新即消失；摄像头画面只在本机用于识别手势，不录制、不上传。本站没有服务器存储，也没有账号与付费。</span>
   </div>
 
+  <div class="now-playing" id="nowPlaying"></div>
   <div class="toast" id="toast"></div>
 
+  <audio id="bgm" preload="none" loop></audio>
   <script type="module" src="app.js"></script>
 </body>
 </html>
