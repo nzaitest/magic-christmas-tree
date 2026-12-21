@@ -785,7 +785,7 @@ const HL_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarke
 let gestureEngine = null;   // { kind: 'gr' | 'hl', model, delegate }
 let cameraOn = false;
 let lastVideoTime = -1;
-let inferErrors = 0, lastHandAt = 0, rebuilding = false;
+let inferErrors = 0, lastHandAt = 0, rebuilding = false, modelFailed = false;
 const guideItems = document.querySelectorAll('.guide-item');
 const smoother = new GestureSmoother();
 const HUD_KEY = { fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' };
@@ -823,6 +823,7 @@ async function initHand() {
     try {
       if (GestureRecognizer) {
         gestureEngine = { kind: 'gr', model: await make(GestureRecognizer, GR_MODEL, delegate), delegate };
+        modelFailed = false;
         return;
       }
     } catch (e) { console.warn('GestureRecognizer', delegate, 'unavailable', e); }
@@ -830,6 +831,7 @@ async function initHand() {
   for (const delegate of ['CPU', 'GPU']) {
     try {
       gestureEngine = { kind: 'hl', model: await make(HandLandmarker, HL_MODEL, delegate), delegate };
+      modelFailed = false;
       return;
     } catch (e) { console.warn('HandLandmarker', delegate, 'unavailable', e); }
   }
@@ -854,6 +856,7 @@ async function rebuildEngine() {
       }),
     };
     inferErrors = 0;
+    modelFailed = false;
     toast(t('toastModelFallback'), 5000);
   } catch (e) { console.error(e); toast(t('toastModelError'), 8000); }
   rebuilding = false;
@@ -864,7 +867,8 @@ async function toggleCamera() {
     // Model failed earlier but the camera is live: retry without restarting it.
     toast(t('toastModelLoading'), 30000);
     try { await initHand(); toast(t('toastGestureOn')); }
-    catch (e) { console.error(e); toast(t('toastModelError'), 8000); }
+    catch (e) { console.error(e); modelFailed = true; toast(t('toastModelError'), 8000); }
+    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
     return true;
   }
   if (cameraOn) {
@@ -909,10 +913,11 @@ async function toggleCamera() {
   // preview plus a clear retry hint beats "nothing reacts at all".
   if (!gestureEngine) {
     try { await initHand(); toast(t('toastGestureOn')); }
-    catch (err) { console.error(err); gestureEngine = null; toast(t('toastModelError'), 9000); }
+    catch (err) { console.error(err); gestureEngine = null; modelFailed = true; toast(t('toastModelError'), 9000); }
   } else {
     toast(t('toastGestureOn'));
   }
+  setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
   return true;
 }
 $('cameraBtn').addEventListener('click', toggleCamera);
@@ -948,6 +953,8 @@ function setPipStatus(s, c) {
   if (shown !== 'none') {
     txt = t(HUD_KEY[shown]);
     if (c && c.score >= 0.5) txt += ` ${Math.round(c.score * 100)}%`;
+  } else if (cameraOn && modelFailed) {
+    txt = t('hudModelError');
   } else if (cameraOn && !gestureEngine) {
     txt = t('hudLoading');
   } else if (cameraOn && performance.now() - lastHandAt > 4000) {
