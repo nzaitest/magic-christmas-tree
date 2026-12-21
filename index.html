@@ -122,6 +122,17 @@
   <div class="toast" id="toast"></div>
 
   <audio id="bgm" preload="none" loop></audio>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=8"></script>
+  <script>
+    // A stale CDN cache or blocked CDN can leave a frozen loading screen that
+    // looks like "nothing reacts". Say so plainly instead of staying silent.
+    setTimeout(() => {
+      if (window.__mctDebug) return;
+      const el = document.querySelector('#loading .loading-text');
+      if (el) el.textContent = (navigator.language || '').startsWith('zh')
+        ? '脚本加载失败 · 请强制刷新（Ctrl+F5）或检查网络后重试'
+        : 'Scripts failed to load — hard-refresh (Ctrl+F5) or check your network';
+    }, 10000);
+  </script>
 </body>
 </html>

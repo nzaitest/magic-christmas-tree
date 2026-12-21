@@ -714,8 +714,10 @@ async function setTv(on, auto = false) {
       if (!auto) toast(t('toastFullscreenError'));
     }
     const camOk = cameraOn ? true : await toggleCamera();
-    // Never claim gestures are on if the camera was denied.
-    toast(camOk ? t('toastTvOn') : t('toastTvCameraError'), camOk ? 4200 : 7000);
+    // Never claim gestures are on if the camera or the model actually failed.
+    if (!camOk) toast(t('toastTvCameraError'), 7000);
+    else if (!gestureEngine) toast(t('toastModelError'), 9000);
+    else toast(t('toastTvOn'), 4200);
   } else {
     releaseWakeLock();
     document.body.classList.remove('idle');
@@ -780,9 +782,10 @@ const VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14
 const GR_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 const HL_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-let gestureEngine = null;   // { kind: 'gr' | 'hl', model }
+let gestureEngine = null;   // { kind: 'gr' | 'hl', model, delegate }
 let cameraOn = false;
 let lastVideoTime = -1;
+let inferErrors = 0, lastHandAt = 0, rebuilding = false;
 const guideItems = document.querySelectorAll('.guide-item');
 const smoother = new GestureSmoother();
 const HUD_KEY = { fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' };
@@ -808,31 +811,62 @@ async function initHand() {
     baseOptions: { modelAssetPath: model, delegate },
     runningMode: 'VIDEO',
     numHands: 1,
-    minHandDetectionConfidence: 0.4,
-    minHandPresenceConfidence: 0.4,
-    minTrackingConfidence: 0.4,
+    minHandDetectionConfidence: 0.35,
+    minHandPresenceConfidence: 0.35,
+    minTrackingConfidence: 0.35,
   });
   // Google's trained gesture classifier copes far better with a webcam several
-  // metres away than landmark thresholds do. Try GPU, then CPU, then the older
-  // HandLandmarker as a last resort (geometry-only classification still works).
-  for (const delegate of ['GPU', 'CPU']) {
+  // metres away than landmark thresholds do. CPU first: the canned classifier
+  // is CPU-only anyway (XNNPACK), and a GPU delegate competes with Three.js for
+  // the WebGL context on living-room boxes. Fall back to HandLandmarker.
+  for (const delegate of ['CPU', 'GPU']) {
     try {
       if (GestureRecognizer) {
-        gestureEngine = { kind: 'gr', model: await make(GestureRecognizer, GR_MODEL, delegate) };
+        gestureEngine = { kind: 'gr', model: await make(GestureRecognizer, GR_MODEL, delegate), delegate };
         return;
       }
     } catch (e) { console.warn('GestureRecognizer', delegate, 'unavailable', e); }
   }
-  for (const delegate of ['GPU', 'CPU']) {
+  for (const delegate of ['CPU', 'GPU']) {
     try {
-      gestureEngine = { kind: 'hl', model: await make(HandLandmarker, HL_MODEL, delegate) };
+      gestureEngine = { kind: 'hl', model: await make(HandLandmarker, HL_MODEL, delegate), delegate };
       return;
     } catch (e) { console.warn('HandLandmarker', delegate, 'unavailable', e); }
   }
   throw new Error('No MediaPipe hand model could be loaded');
 }
 
+// If inference keeps throwing at runtime, swap to the smaller landmark-only
+// model instead of silently staying dead (the old code swallowed every error).
+async function rebuildEngine() {
+  if (rebuilding) return;
+  rebuilding = true;
+  gestureEngine = null;
+  try {
+    const { FilesetResolver, HandLandmarker } = await import(`${VISION_CDN}/vision_bundle.mjs`);
+    const vision = await FilesetResolver.forVisionTasks(`${VISION_CDN}/wasm`);
+    gestureEngine = {
+      kind: 'hl', delegate: 'CPU',
+      model: await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: HL_MODEL, delegate: 'CPU' },
+        runningMode: 'VIDEO', numHands: 1,
+        minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
+      }),
+    };
+    inferErrors = 0;
+    toast(t('toastModelFallback'), 5000);
+  } catch (e) { console.error(e); toast(t('toastModelError'), 8000); }
+  rebuilding = false;
+}
+
 async function toggleCamera() {
+  if (cameraOn && !gestureEngine) {
+    // Model failed earlier but the camera is live: retry without restarting it.
+    toast(t('toastModelLoading'), 30000);
+    try { await initHand(); toast(t('toastGestureOn')); }
+    catch (e) { console.error(e); toast(t('toastModelError'), 8000); }
+    return true;
+  }
   if (cameraOn) {
     const stream = $('cameraVideo').srcObject;
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
@@ -842,37 +876,44 @@ async function toggleCamera() {
     setCameraLabel(false);
     setGuideActive(-1);
     rearmGesture();
-    setPipStatus({ current: 'none', votes: 0, needed: 4 }, null);
+    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
     return true;
   }
   let stream = null;
   try {
-    // Keep the "starting" message up while the MediaPipe model downloads — on a
-    // TV this is the only feedback during the first few seconds.
-    toast(t('toastGestureStarting'), 20000);
-    [stream] = await Promise.all([
-      // Ask for a decent frame size (ideal, not mandatory): more pixels on a
-      // distant hand noticeably improves landmark detection on a TV.
-      navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        audio: false,
-      }),
-      gestureEngine ? Promise.resolve() : initHand(),
-    ]);
+    toast(t('toastGestureStarting'), 30000);
+    // Ask for a decent frame size (ideal, not mandatory): more pixels on a
+    // distant hand noticeably improves landmark detection on a TV.
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+      audio: false,
+    });
     const v = $('cameraVideo');
     v.srcObject = stream;
     await v.play();
     cameraOn = true;
+    lastVideoTime = -1;
+    lastHandAt = performance.now();
+    inferErrors = 0;
     $('cameraPip').classList.add('on');
     setCameraLabel(true);
-    toast(t('toastGestureOn'));
-    return true;
+    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
+    toast(t('toastCameraReady'), 30000);
   } catch (err) {
     console.error(err);
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
     toast(t('toastCameraError'), 5000);
     return false;
   }
+  // The camera stays live even if the 8 MB model cannot be fetched. Showing the
+  // preview plus a clear retry hint beats "nothing reacts at all".
+  if (!gestureEngine) {
+    try { await initHand(); toast(t('toastGestureOn')); }
+    catch (err) { console.error(err); gestureEngine = null; toast(t('toastModelError'), 9000); }
+  } else {
+    toast(t('toastGestureOn'));
+  }
+  return true;
 }
 $('cameraBtn').addEventListener('click', toggleCamera);
 
@@ -901,9 +942,17 @@ function setHud(text) {
 function setPipStatus(s, c) {
   const el = $('pipLabel');
   let txt;
-  if (s.current !== 'none') {
-    txt = t(HUD_KEY[s.current]);
-    txt += c && c.score >= 0.5 ? ` ${Math.round(c.score * 100)}%` : ` ${s.votes}/${s.needed}`;
+  // Show the last CONFIRMED pose, not just the current vote, so the readout
+  // does not flicker back to "waiting" between slow inference frames.
+  const shown = s.current !== 'none' ? s.current : smoother.fired;
+  if (shown !== 'none') {
+    txt = t(HUD_KEY[shown]);
+    if (c && c.score >= 0.5) txt += ` ${Math.round(c.score * 100)}%`;
+  } else if (cameraOn && !gestureEngine) {
+    txt = t('hudLoading');
+  } else if (cameraOn && performance.now() - lastHandAt > 4000) {
+    // Never silently "not reacting": say what is actually missing.
+    txt = t('hudNoHand');
   } else {
     txt = t('hudSearching');
   }
@@ -927,7 +976,9 @@ window.__mctFeedGesture = feedGesture;
 window.__mctDebug = () => ({
   morphTarget, focusedIndex, cameraOn,
   engine: gestureEngine && gestureEngine.kind,
-  fired: smoother.fired,
+  delegate: gestureEngine && gestureEngine.delegate,
+  fired: smoother.fired, inferErrors,
+  noHandMs: cameraOn ? Math.round(performance.now() - lastHandAt) : -1,
 });
 
 // ---------------------------------------------------------------------------
@@ -1020,8 +1071,13 @@ function animate() {
           lm = res.landmarks && res.landmarks[0];
         }
         const c = classifyGesture(lm, recognized);
+        if (lm) lastHandAt = performance.now();
+        inferErrors = 0;
         feedGesture(c.gesture, c);
-      } catch (e) { /* skip frame */ }
+      } catch (e) {
+        inferErrors++;
+        if (inferErrors === 6 && gestureEngine) rebuildEngine();
+      }
     }
   }
 

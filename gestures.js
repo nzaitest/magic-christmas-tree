@@ -54,44 +54,50 @@ export function classifyGesture(lm, recognized) {
   return { ...f, gesture, name, score };
 }
 
-// Majority vote over a short sliding window instead of "N identical frames in
-// a row": a webcam several metres away flickers, and strict streaks made the
-// whole thing feel dead. Edge-triggered so holding a pose fires only once;
-// taking the hand out of frame for a few frames re-arms it immediately.
+// Majority vote over a TIME window rather than a frame streak. A TV webcam can
+// run at 3-6 fps of inference and lose the hand on alternate frames, so frame
+// counting silently starved the vote and nothing ever fired. Time-based votes
+// let sparse detections accumulate; a short "hand gone" gap re-arms the edge.
 export class GestureSmoother {
-  constructor({ windowSize = 7, minVotes = 4, releaseFrames = 3 } = {}) {
-    this.windowSize = windowSize;
+  constructor({ windowMs = 4000, minVotes = 3, rearmMs = 1200, now = () => performance.now() } = {}) {
+    this.windowMs = windowMs;
     this.minVotes = minVotes;
-    this.releaseFrames = releaseFrames;
+    this.rearmMs = rearmMs;
+    this.now = now;
     this.reset();
   }
   reset() {
     this.samples = [];
     this.fired = 'none';
-    this.noneRun = 0;
+    this.lastSeen = this.now();
   }
   push(g) {
-    this.samples.push(g);
-    if (this.samples.length > this.windowSize) this.samples.shift();
-    this.noneRun = g === 'none' ? this.noneRun + 1 : 0;
-    if (this.noneRun >= this.releaseFrames) {
-      // Hand really left the frame: re-arm AND drop the stale votes, otherwise
-      // the leftover window can fire the old pose while nobody is gesturing.
+    const now = this.now();
+    this.samples = this.samples.filter((s) => now - s.t <= this.windowMs);
+    if (g !== 'none') {
+      this.samples.push({ g, t: now });
+      this.lastSeen = now;
+    }
+    // Only re-arm once, and drop stale votes so a hand that left cannot fire.
+    if (this.fired !== 'none' && now - this.lastSeen > this.rearmMs) {
       this.fired = 'none';
       this.samples = [];
-      return { trigger: null, current: 'none', votes: 0, needed: this.minVotes };
     }
 
     const counts = Object.create(null);
     let best = 'none', votes = 0;
     for (const s of this.samples) {
-      if (s === 'none') continue;
-      counts[s] = (counts[s] || 0) + 1;
-      if (counts[s] > votes) { votes = counts[s]; best = s; }
+      counts[s.g] = (counts[s.g] || 0) + 1;
+      if (counts[s.g] > votes) { votes = counts[s.g]; best = s.g; }
     }
     const current = votes >= this.minVotes ? best : 'none';
     const trigger = current !== 'none' && current !== this.fired ? current : null;
-    if (current !== 'none') this.fired = current;
+    if (current !== 'none') {
+      this.fired = current;
+      // Start a fresh vote after each accepted pose. Otherwise old votes from a
+      // held pose swamp the NEXT pose on a slow (1-2 fps) TV box.
+      this.samples = [];
+    }
     return { trigger, current, votes, needed: this.minVotes };
   }
 }
