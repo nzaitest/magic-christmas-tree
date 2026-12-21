@@ -76,8 +76,8 @@
   <div class="gesture-guide" id="gestureGuide">
     <div class="guide-item"><span class="ico fist">✊</span><span data-i18n="guideFist">握拳 · 聚成树</span></div>
     <div class="guide-item"><span class="ico palm">✋</span><span data-i18n="guidePalm">张手 · 散成星河</span></div>
-    <div class="guide-item"><span class="ico pinch">🤏</span><span data-i18n="guidePinch">捏合 · 看照片 / 下一张</span></div>
-    <div class="guide-item"><span class="ico peace">✌</span><span data-i18n="guidePeace">两指 · 换主题 / 上一张</span></div>
+    <div class="guide-item"><span class="ico pinch">☝</span><span data-i18n="guidePoint">单指 · 看照片</span></div>
+    <div class="guide-item"><span class="ico peace">↔</span><span data-i18n="guideSwipe">左右滑 · 换照片</span></div>
   </div>
 
   <button class="clean-exit" id="cleanExit">
@@ -103,9 +103,12 @@
 
   <div class="photo-focus" id="photoFocus" aria-hidden="true">
     <button class="focus-close" id="focusClose" data-i18n-title="focusCloseTitle" title="关闭照片" aria-label="Close">×</button>
-    <img id="focusImg" src="" alt="回忆照片" data-i18n-alt="focusAlt">
+    <div class="focus-thumbs" id="focusThumbs"></div>
+    <div class="focus-stage" id="focusStage">
+      <img id="focusImg" src="" alt="回忆照片" data-i18n-alt="focusAlt">
+    </div>
     <div class="demo-flag" id="demoFlag" data-i18n="demoFlag">示例照片 · 上传自己的照片即可替换</div>
-    <div class="focus-caption" data-i18n="focusCaption">点照片或捏合下一张 · 两指上一张 · 张手 / ✕ 退出</div>
+    <div class="focus-caption" data-i18n="focusCaption">单指左右滑动换照片 · 点小照片直接跳转 · 张手 / ✕ 返回圣诞树</div>
     <div class="focus-actions">
       <button class="btn ghost" id="focusPrev">‹ <span data-i18n="focusPrev">上一张</span></button>
       <button class="btn ghost" id="focusNext"><span data-i18n="focusNext">下一张</span> ›</button>
@@ -122,7 +125,7 @@
   <div class="toast" id="toast"></div>
 
   <audio id="bgm" preload="none" loop></audio>
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
   <script>
     // A stale CDN cache or blocked CDN can leave a frozen loading screen that
     // looks like "nothing reacts". Say so plainly instead of staying silent.

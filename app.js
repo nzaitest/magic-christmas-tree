@@ -9,7 +9,8 @@ import { initAudio } from './audio.js';
 import { createTopper } from './topper.js';
 import { createScenery } from './scenery.js';
 import { initAnalytics } from './analytics.js';
-import { GESTURE_IDX, classifyGesture, GestureSmoother } from './gestures.js?v=10';
+import { GESTURE_IDX, classifyGesture, GestureSmoother, SwipeDetector } from './gestures.js?v=11';
+import { makeFrameTexture } from './photoframes.js?v=11';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -440,45 +441,62 @@ updateThemeUI();
 window.addEventListener('mct:langchange', updateThemeUI);
 
 // ---------------------------------------------------------------------------
-// Photo planes (local Blob URLs)
+// Photo frames (local Blob URLs / bundled samples) — holly-and-gold Christmas
+// frames drawn on a canvas by photoframes.js, always facing the camera.
+// The group lives on the scene (not treeGroup): when the tree scatters, the
+// frames spread ACROSS THE SCREEN instead of flying off with the particles.
 // ---------------------------------------------------------------------------
 const photoTextures = [];
 const photoGroup = new THREE.Group();
-treeGroup.add(photoGroup);
+scene.add(photoGroup);
 let focusedIndex = -1;
+const FRAME_W = 21;
 
-function buildPhotoFrame(texture, aspect) {
-  const w = 16, h = w / aspect;
-  const frame = new THREE.Group();
-  const border = new THREE.Mesh(
-    new THREE.PlaneGeometry(w + 1.6, h + 1.6),
-    new THREE.MeshBasicMaterial({ color: pal.primary.clone(), side: THREE.DoubleSide })
-  );
-  const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
-  pic.position.z = 0.1;
-  frame.add(border, pic);
-  return frame;
+// Screen-space scatter slots, recomputed on resize. z=40 puts the frames in
+// front of the tree so they stay readable over the starry particle cloud.
+function scatterPosition(i, n) {
+  const z = 40 + (i % 3) * 5;
+  const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z - z);
+  const halfW = halfH * camera.aspect;
+  const a = i * 2.39996 + 0.55;
+  const r = 0.62 + 0.30 * ((i % 4) / 3);
+  return new THREE.Vector3(Math.cos(a) * r * halfW * 0.92, 6 + Math.sin(a) * r * halfH * 0.82, z);
+}
+function updateScatterPositions() {
+  const n = photoGroup.children.length;
+  photoGroup.children.forEach((f, i) => { f.userData.scatter = scatterPosition(i, n); });
+}
+
+function disposeFrames() {
+  photoGroup.children.forEach((f) => {
+    f.material.map?.dispose();
+    f.material.dispose();
+    f.geometry.dispose();
+  });
+  photoGroup.clear();
 }
 
 function placePhotos() {
-  photoGroup.clear();
+  disposeFrames();
   const n = photoTextures.length;
-  if (!n) return;
+  if (!n) { renderPhotoThumbs(); return; }
   photoTextures.forEach((p, i) => {
-    const frame = buildPhotoFrame(p.texture, p.aspect);
+    const { texture, aspect } = makeFrameTexture(p.img);
+    const frame = new THREE.Mesh(
+      new THREE.PlaneGeometry(FRAME_W, FRAME_W / aspect),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+    );
     const tt = (i + 0.5) / n;
-    const angle = i * 2.39996;
-    const radius = CFG.treeRadius * Math.pow(1 - tt, 0.72) + 6;
-    const y = -CFG.treeHeight / 2 + tt * CFG.treeHeight;
-    frame.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-    frame.rotation.y = -angle;
-    const ci = ((i * 37) % COUNT) * 3;
     frame.userData = {
-      tree: frame.position.clone(),
-      chaos: new THREE.Vector3(chaosPos[ci], chaosPos[ci + 1], chaosPos[ci + 2]),
+      angle: i * 2.39996,
+      radius: CFG.treeRadius * Math.pow(1 - tt, 0.72) + 8,
+      y: -CFG.treeHeight / 2 + tt * CFG.treeHeight,
+      phase: i * 1.7,
+      scatter: scatterPosition(i, n),
     };
     photoGroup.add(frame);
   });
+  renderPhotoThumbs();
 }
 
 // ---------------------------------------------------------------------------
@@ -500,7 +518,6 @@ function setDemoFlag(on) { $('demoFlag').classList.toggle('on', on); }
 
 function clearDemoPhotos() {
   if (!demoLoaded) return;
-  photoTextures.forEach((p) => p.texture.dispose());
   photoTextures.length = 0;
   demoLoaded = false;
   hideFocus();
@@ -513,10 +530,7 @@ function loadDemoPhotos() {
     const img = new Image();
     img.onload = () => {
       if (demoCancelled) { resolve(); return; }
-      const texture = new THREE.Texture(img);
-      texture.needsUpdate = true;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      photoTextures.push({ texture, aspect: img.width / img.height, url: src });
+      photoTextures.push({ img, aspect: img.width / img.height, url: src });
       resolve();
     };
     img.onerror = resolve;
@@ -540,10 +554,7 @@ function loadPhotos(files) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const texture = new THREE.Texture(img);
-      texture.needsUpdate = true;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      photoTextures.push({ texture, aspect: img.width / img.height, url });
+      photoTextures.push({ img, aspect: img.width / img.height, url });
       loaded++;
       if (loaded === imgs.length) {
         placePhotos();
@@ -594,24 +605,70 @@ const rotSpeed = 0.0016;
 function setForm(formed) { morphTarget = formed ? 0 : 1; }
 function toggleForm() { setForm(morphTarget === 0 ? false : true); }
 
-function showFocus(i) {
+// Photo carousel: one large framed photo in the middle, the rest as small
+// tilted prints scattered around the edges. Clicking a print jumps to it;
+// swiping left/right (or the arrow buttons) rotates the selection.
+const THUMB_SLOTS = [
+  [4, 16], [90, 16], [4, 38], [90, 38],
+  [4, 60], [90, 60], [4, 78], [90, 78],
+  [20, 9], [38, 9], [62, 9], [80, 9],
+];
+const swipe = new SwipeDetector();
+
+function markThumbs() {
+  Array.from($('focusThumbs').children).forEach((el, i) => el.classList.toggle('on', i === focusedIndex));
+}
+function renderPhotoThumbs() {
+  const box = $('focusThumbs');
+  box.replaceChildren();
+  photoTextures.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'photo-thumb';
+    const [x, y] = THUMB_SLOTS[i % THUMB_SLOTS.length];
+    b.style.left = `${x}%`;
+    b.style.top = `${y}%`;
+    b.style.setProperty('--tilt', `${((i % 5) - 2) * 2.4}deg`);
+    const im = document.createElement('img');
+    im.src = p.url;
+    im.alt = '';
+    b.appendChild(im);
+    b.addEventListener('click', () => showFocus(i, i > focusedIndex ? 1 : -1));
+    box.appendChild(b);
+  });
+  markThumbs();
+}
+function syncFrameVisibility() {
+  photoGroup.children.forEach((f) => { f.visible = focusedIndex < 0; });
+}
+function showFocus(i, dir = 1) {
   if (!photoTextures.length) { toast(t('toastNeedPhotos')); return; }
   focusedIndex = (i + photoTextures.length) % photoTextures.length;
-  $('focusImg').src = photoTextures[focusedIndex].url;
-  toastEl.classList.remove('on'); // a greeting toast must never cover the photo
+  syncFrameVisibility();
+  const img = $('focusImg');
+  img.src = photoTextures[focusedIndex].url;
+  img.classList.remove('slide-next', 'slide-prev');
+  void img.offsetWidth;                 // restart the slide-in animation
+  img.classList.add(dir >= 0 ? 'slide-next' : 'slide-prev');
+  toastEl.classList.remove('on');      // a greeting toast must never cover the photo
   setDemoFlag(demoLoaded);
   $('photoFocus').classList.add('on');
   $('photoFocus').setAttribute('aria-hidden', 'false');
   document.body.classList.add('focusing');
+  markThumbs();
+  swipe.reset();
 }
 function hideFocus() {
   $('photoFocus').classList.remove('on');
   $('photoFocus').setAttribute('aria-hidden', 'true');
   document.body.classList.remove('focusing');
   focusedIndex = -1;
+  syncFrameVisibility();
+  markThumbs();
+  swipe.reset();
 }
-function nextFocus() { if (focusedIndex >= 0) showFocus(focusedIndex + 1); }
-function prevFocus() { if (focusedIndex >= 0) showFocus(focusedIndex - 1 + photoTextures.length); }
+function nextFocus() { if (focusedIndex >= 0) showFocus(focusedIndex + 1, 1); }
+function prevFocus() { if (focusedIndex >= 0) showFocus(focusedIndex - 1, -1); }
 
 let dragging = false, lastX = 0, lastY = 0, pitch = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
@@ -787,7 +844,9 @@ let lastVideoTime = -1;
 let inferErrors = 0, lastHandAt = 0, modelFailed = false;
 const guideItems = document.querySelectorAll('.guide-item');
 const smoother = new GestureSmoother();
-const HUD_KEY = { fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' };
+const HUD_KEY = {
+  fist: 'hudFist', open: 'hudPalm', point: 'hudPoint', peace: 'hudPeace', swipe: 'hudSwipe',
+};
 const debugGestures = new URLSearchParams(location.search).get('debug') === '1';
 
 function setGuideActive(index) {
@@ -889,12 +948,20 @@ function applyGesture(g) {
   const inFocus = focusedIndex >= 0;
   // In clean view a gesture also brings the controls back — no keyboard needed.
   if (document.body.classList.contains('clean')) peekClean();
-  // While a photo is open, ANY non-pinch gesture lets you back out — no dead end.
   if (g === 'fist') { if (inFocus) hideFocus(); setForm(true); }
   else if (g === 'open') { if (inFocus) hideFocus(); setForm(false); }
-  else if (g === 'pinch') { if (inFocus) nextFocus(); else showFocus(0); }
-  else if (g === 'peace') { if (inFocus) prevFocus(); else cycleTheme(); }
+  else if (g === 'point') { if (!inFocus) showFocus(0); }
+  else if (g === 'peace') { cycleTheme(); }
   setHud(t(HUD_KEY[g]));
+}
+
+// A horizontal swipe rotates the carousel. Driven from actual palm movement,
+// not from the pose smoother — a swipe is a continuous motion, not a pose.
+function applySwipe(dir) {
+  if (focusedIndex < 0) return;
+  if (dir === 'right') nextFocus(); else prevFocus();
+  setGuideActive(GESTURE_IDX.swipe);
+  setHud(t(dir === 'right' ? 'hudSwipeNext' : 'hudSwipePrev'));
 }
 
 let hudTimer = 0;
@@ -927,9 +994,9 @@ function setPipStatus(s, c) {
   }
   if (debugGestures) {
     const raw = c && c.extended !== undefined
-      ? `指${c.extended}/捏${c.pinchDist.toFixed(2)}/伸${c.indexReach.toFixed(2)}/${c.gesture}`
+      ? `指${c.extended}/伸${c.indexReach.toFixed(2)}/x${c.palmX.toFixed(2)}/${c.gesture}`
       : 'no hand';
-    txt += ` [${raw} · 票 ${s.votes}/${s.needed}]`;
+    txt += ` [${raw} · 票 ${s.votes}/${s.needed}${swipe.dx ? ' · 滑' + swipe.dx.toFixed(2) : ''}]`;
   }
   if (el.textContent !== txt) el.textContent = txt;
 }
@@ -940,13 +1007,33 @@ function feedGesture(g, detail) {
   if (s.trigger) applyGesture(s.trigger);
   return s;
 }
-// Verification hook: lets the headless test drive real gesture state machines.
+// Verification hooks: let the headless tests drive the exact same paths as the
+// camera without being able to fake a real hand in front of a webcam.
 window.__mctFeedGesture = feedGesture;
+window.__mctFeedSwipe = (xs) => xs.map((x) => {
+  const d = swipe.push(x, 0.5, focusedIndex >= 0);
+  if (d) { applySwipe(d); return d; }
+  return null;
+});
+window.__mctSwipe = applySwipe;
 window.__mctDebug = () => ({
-  morphTarget, focusedIndex, cameraOn,
+  morphTarget, morph, focusedIndex, cameraOn,
   engine: gestureEngine && gestureEngine.kind,
   delegate: gestureEngine && gestureEngine.delegate,
   fired: smoother.fired, inferErrors,
+  photos: photoTextures.length,
+  frames: photoGroup.children.length,
+  framesVisible: photoGroup.children.filter((f) => f.visible).length,
+  frameCanvases: photoGroup.children.filter((f) => f.material.map?.isCanvasTexture).length,
+  frameNdc: photoGroup.children.map((f) => {
+    const p = f.position.clone().project(camera);
+    return [+p.x.toFixed(3), +p.y.toFixed(3)];
+  }),
+  frameScatterNdc: photoGroup.children.map((f) => {
+    const p = f.userData.scatter.clone().project(camera);
+    return [+p.x.toFixed(3), +p.y.toFixed(3)];
+  }),
+  thumbs: $('focusThumbs').children.length,
   noHandMs: cameraOn ? Math.round(performance.now() - lastHandAt) : -1,
 });
 
@@ -955,6 +1042,7 @@ window.__mctDebug = () => ({
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let morph = 0;
+let renderTick = 0;
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -1014,12 +1102,18 @@ function animate() {
     b.position.y = b.userData.baseY + Math.sin(time * b.userData.speed + b.userData.phase) * 10;
   });
 
-  // photo frames follow morph
+  // Photo frames: orbit the tree when gathered, spread across the screen when
+  // scattered. They never disappear on scatter any more.
   photoGroup.children.forEach((f) => {
     const d = f.userData;
-    f.position.copy(d.tree.clone().lerp(d.chaos, morph));
+    const a = d.angle - rotation;
+    f.position.set(Math.cos(a) * d.radius, d.y, Math.sin(a) * d.radius)
+      .lerp(d.scatter, morph);
+    f.position.y += Math.sin(time * 0.85 + d.phase) * 1.1;
     f.lookAt(camera.position);
-    f.visible = morph < 0.95;
+    f.rotation.z += Math.sin(time * 0.5 + d.phase) * 0.025;
+    f.scale.setScalar((1 + morph * 0.12) * (1 + Math.sin(time * 1.1 + d.phase) * 0.02));
+    f.visible = focusedIndex < 0;   // the DOM carousel takes over when open
   });
 
   if (videoPlane) videoPlane.visible = morph > 0.05;
@@ -1035,13 +1129,23 @@ function animate() {
         if (lm) lastHandAt = performance.now();
         inferErrors = 0;
         feedGesture(c.gesture, c);
+        // Only a pointing finger drives the carousel; an open palm / fist is
+        // an exit gesture and must never also flip a photo.
+        const dir = lm && focusedIndex >= 0
+          ? swipe.push(c.palmX, c.palmY, c.gesture === 'point')
+          : (swipe.reset(), null);
+        if (dir) applySwipe(dir);
       } catch (e) {
         inferErrors++;  // surfaced by ?debug=1, never swallowed silently
       }
     }
   }
 
-  composer.render();
+  // The photo carousel covers most of the scene: keep the tree visible but
+  // render it at 1/3 rate so DOM interaction stays snappy on a TV box.
+  // Gesture inference above still runs every frame.
+  renderTick++;
+  if (focusedIndex < 0 || renderTick % 3 === 0) composer.render();
 }
 
 addEventListener('resize', () => {
@@ -1049,6 +1153,7 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  updateScatterPositions();
 });
 
 // boot
