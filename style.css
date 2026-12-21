@@ -176,6 +176,8 @@ body.tv .guide-item .ico { font-size: 28px; }
 
 body.tv .camera-pip { width: 280px; height: 210px; right: 38px; bottom: 156px; border-radius: 18px; }
 body.tv .pip-label { font-size: 14px; left: 12px; bottom: 10px; padding: 4px 10px; }
+/* ?debug=1 readouts are long — let them wrap instead of being cut by ellipsis. */
+body.debug .pip-label { white-space: normal; font-size: 12px; line-height: 1.45; letter-spacing: 0; }
 body.tv .pip-gesture { font-size: 15px; padding: 10px; }
 
 body.tv .panel { width: 390px; top: 104px; right: 38px; max-height: calc(100vh - 230px); padding: 24px; border-radius: 22px; }

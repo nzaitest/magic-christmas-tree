@@ -23,6 +23,11 @@ export function handFeatures(lm) {
     extended: up.filter(Boolean).length,
     otherExtended: up.slice(1).filter(Boolean).length,
     pinchDist: nd(4, 8),                           // thumb tip -> index tip
+    // How far the index tip reaches out of the palm. In a closed fist the tip
+    // is folded back next to the middle MCP (small); when thumb and index form
+    // a pinch the index is out in front (large). This is what actually tells a
+    // pinch apart from a fist when both have a tiny pinchDist.
+    indexReach: nd(8, 9),
   };
 }
 
@@ -32,15 +37,21 @@ export function handFeatures(lm) {
 // model verdict — on a low-fps living-room box that extra inference starved
 // the whole gesture loop.
 export function classifyGesture(lm) {
-  const empty = { gesture: 'none', extended: 0, otherExtended: 0, pinchDist: 0, up: [] };
+  const empty = { gesture: 'none', extended: 0, otherExtended: 0, pinchDist: 0, indexReach: 0, up: [] };
   if (!lm || lm.length < 21) return empty;
   const f = handFeatures(lm);
   let gesture = 'none';
 
-  // Pinch FIRST, with a fist guard. A closed fist also puts the thumb near the
-  // index tip — the old code read that as "pinch" and re-opened the photo
-  // viewer instead of gathering the tree. Require the OTHER fingers to be up.
-  if (f.pinchDist < 0.45 && !f.up[0] && f.otherExtended >= 2) gesture = 'pinch';
+  // Pinch FIRST. Real-TV screenshots: thumb/index apart = 捏1.12/指1,
+  // pinched = 捏0.18/指1. An official closed fist = 捏0.17/指0/伸0.42 — so
+  // pinchDist alone CANNOT separate a pinch from a fist (0.18 vs 0.17). What
+  // does separate them: the fist has all four fingers folded (指0) and the
+  // index tip folded back into the palm (伸0.42), while a real pinch keeps at
+  // least one finger out (指1) or the index reaches forward (伸>0.7).
+  // The old guard (!up[0] && otherExtended >= 2) rejected BOTH of those, so
+  // every pinch fell through to `extended <= 1` = fist = "Gather".
+  const pinchShape = f.extended >= 1 || f.indexReach > 0.7;
+  if (f.pinchDist < 0.6 && pinchShape) gesture = 'pinch';
   else if (f.extended >= 3) gesture = 'open';
   else if (f.extended <= 1) gesture = 'fist';
   else if (f.up[0] && f.up[1] && !f.up[2] && !f.up[3]) gesture = 'peace';
@@ -48,30 +59,46 @@ export function classifyGesture(lm) {
   return { ...f, gesture };
 }
 
-// Three matching frames in a row, then fire ONCE. This is the simple,
-// predictable behaviour that worked on the real TV: at even 2 fps of inference
-// a held pose confirms in ~1.5 s. A hand leaving the frame for three frames
-// re-arms the next pose; tapping any UI button also re-arms (see app.js).
+// 2 of the last 3 frames, then fire ONCE. Strict "3 identical frames in a row"
+// is fine at 30 fps but on a 1-2 fps TV box a single noisy frame resets the
+// streak forever, so a dynamic gesture (thumb/index closing) never confirms and
+// the HUD keeps showing the previously accepted pose. A short majority window
+// tolerates that one flicker without slowing anything down. Taking the hand out
+// of frame re-arms; tapping any UI button also re-arms (see app.js).
 export class GestureSmoother {
-  constructor({ stableFrames = 3 } = {}) {
-    this.stableFrames = stableFrames;
+  constructor({ windowSize = 3, minVotes = 2 } = {}) {
+    this.windowSize = windowSize;
+    this.minVotes = minVotes;
     this.reset();
   }
   reset() {
-    this.seen = 'none';
-    this.frames = 0;
+    this.samples = [];
     this.fired = 'none';
+    this.noneRun = 0;
   }
   push(g) {
-    if (g === this.seen) this.frames++;
-    else { this.seen = g; this.frames = 1; }
-    if (g === 'none' && this.frames >= this.stableFrames) this.fired = 'none';
-    const current = this.frames >= this.stableFrames && this.seen !== 'none' ? this.seen : 'none';
+    this.samples.push(g);
+    if (this.samples.length > this.windowSize) this.samples.shift();
+    this.noneRun = g === 'none' ? this.noneRun + 1 : 0;
+    if (this.noneRun >= this.windowSize) {
+      this.fired = 'none';
+      this.samples = [];
+      return { trigger: null, current: 'none', votes: 0, needed: this.minVotes };
+    }
+
+    const counts = Object.create(null);
+    let best = 'none', votes = 0;
+    for (const s of this.samples) {
+      if (s === 'none') continue;
+      counts[s] = (counts[s] || 0) + 1;
+      if (counts[s] > votes) { votes = counts[s]; best = s; }
+    }
+    const current = votes >= this.minVotes ? best : 'none';
     const trigger = current !== 'none' && current !== this.fired ? current : null;
-    if (current !== 'none') this.fired = current;
-    return {
-      trigger, current,
-      votes: Math.min(this.frames, this.stableFrames), needed: this.stableFrames,
-    };
+    if (current !== 'none') {
+      this.fired = current;
+      this.samples = [];   // old votes must not swamp the next pose
+    }
+    return { trigger, current, votes, needed: this.minVotes };
   }
 }

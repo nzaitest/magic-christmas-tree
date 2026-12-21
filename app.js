@@ -9,7 +9,7 @@ import { initAudio } from './audio.js';
 import { createTopper } from './topper.js';
 import { createScenery } from './scenery.js';
 import { initAnalytics } from './analytics.js';
-import { GESTURE_IDX, classifyGesture, GestureSmoother } from './gestures.js?v=9';
+import { GESTURE_IDX, classifyGesture, GestureSmoother } from './gestures.js?v=10';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -830,7 +830,7 @@ async function toggleCamera() {
     toast(t('toastModelLoading'), 30000);
     try { await initHand(); toast(t('toastGestureOn')); }
     catch (e) { console.error(e); modelFailed = true; toast(t('toastModelError'), 8000); }
-    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
+    setPipStatus({ current: 'none', votes: 0, needed: smoother.minVotes }, null);
     return true;
   }
   if (cameraOn) {
@@ -842,7 +842,7 @@ async function toggleCamera() {
     setCameraLabel(false);
     setGuideActive(-1);
     rearmGesture();
-    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
+    setPipStatus({ current: 'none', votes: 0, needed: smoother.minVotes }, null);
     return true;
   }
   let stream = null;
@@ -864,7 +864,7 @@ async function toggleCamera() {
     inferErrors = 0;
     $('cameraPip').classList.add('on');
     setCameraLabel(true);
-    setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
+    setPipStatus({ current: 'none', votes: 0, needed: smoother.minVotes }, null);
     toast(t('toastCameraReady'), 30000);
   } catch (err) {
     console.error(err);
@@ -880,7 +880,7 @@ async function toggleCamera() {
   } else {
     toast(t('toastGestureOn'));
   }
-  setPipStatus({ current: 'none', votes: 0, needed: 3 }, null);
+  setPipStatus({ current: 'none', votes: 0, needed: smoother.minVotes }, null);
   return true;
 }
 $('cameraBtn').addEventListener('click', toggleCamera);
@@ -927,9 +927,9 @@ function setPipStatus(s, c) {
   }
   if (debugGestures) {
     const raw = c && c.extended !== undefined
-      ? `指${c.extended}/捏${c.pinchDist.toFixed(2)}`
+      ? `指${c.extended}/捏${c.pinchDist.toFixed(2)}/伸${c.indexReach.toFixed(2)}/${c.gesture}`
       : 'no hand';
-    txt += ` [${raw} · 连帧 ${s.votes}/${s.needed}]`;
+    txt += ` [${raw} · 票 ${s.votes}/${s.needed}]`;
   }
   if (el.textContent !== txt) el.textContent = txt;
 }
@@ -1052,6 +1052,7 @@ addEventListener('resize', () => {
 });
 
 // boot
+document.body.classList.toggle('debug', debugGestures);
 applyI18n();
 initAudio();
 initAnalytics();
