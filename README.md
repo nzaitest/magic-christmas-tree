@@ -7,7 +7,8 @@ A gesture-controlled particle Christmas tree, made as a small free gift for Chri
 
 - Gestures: **fist** → gather the tree · **open palm** → scatter into stars · **pinch** → open photos / next photo · **two fingers (V)** → next theme (or previous photo while viewing).
   While a photo is open, **open palm or fist exits** the viewer, so gestures can never leave you stuck. Clicking the photo advances, clicking the backdrop, the ✕ button or "Back to tree" exits.
-  Gestures are **stable and edge-triggered**: three matching frames are required, holding a pose fires once, and taking your hand away re-arms it — important when the camera sits across the room.
+  Recognition uses **Google's GestureRecognizer** (Closed_Fist / Open_Palm / Victory, on-device via MediaPipe Tasks Vision), with geometry-based pinch detection on top. It falls back to landmark-only classification (and HandLandmarker) if that model cannot load. A **majority vote over a 7-frame window** tolerates a shaky far-away webcam; a pose fires once, and taking your hand out of frame re-arms it. Tapping any button also re-arms, so "Back to tree" → fist always gathers immediately.
+  The camera preview shows a **live readout** of the recognised gesture, stays visible over the photo overlay, and `?debug=1` adds raw scores (extended fingers, pinch distance, votes, model label) for tuning on a real TV.
 - **No upload needed to try it**: 6 built-in sample photos (CC0 / public domain, hosted with the site) are hung on the tree on first load, so "View photos", pinch and two-finger browsing work immediately. Adding your own photos replaces the samples; a refresh brings them back.
 - Add photos or a video: they play from local Blob URLs **on your own device**. Nothing is uploaded, no server storage, no accounts, no payments, no donations.
 - Camera frames are used only in the browser for on-device hand tracking (MediaPipe). Never recorded.

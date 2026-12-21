@@ -9,6 +9,7 @@ import { initAudio } from './audio.js';
 import { createTopper } from './topper.js';
 import { createScenery } from './scenery.js';
 import { initAnalytics } from './analytics.js';
+import { GESTURE_IDX, classifyGesture, GestureSmoother } from './gestures.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -601,10 +602,12 @@ function showFocus(i) {
   setDemoFlag(demoLoaded);
   $('photoFocus').classList.add('on');
   $('photoFocus').setAttribute('aria-hidden', 'false');
+  document.body.classList.add('focusing');
 }
 function hideFocus() {
   $('photoFocus').classList.remove('on');
   $('photoFocus').setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('focusing');
   focusedIndex = -1;
 }
 function nextFocus() { if (focusedIndex >= 0) showFocus(focusedIndex + 1); }
@@ -773,31 +776,60 @@ addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 // MediaPipe hand gesture (loaded on demand, local inference)
 // ---------------------------------------------------------------------------
-let handLandmarker = null;
+const VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const GR_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+const HL_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+let gestureEngine = null;   // { kind: 'gr' | 'hl', model }
 let cameraOn = false;
 let lastVideoTime = -1;
-let gestureCooldown = 0;
 const guideItems = document.querySelectorAll('.guide-item');
+const smoother = new GestureSmoother();
+const HUD_KEY = { fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' };
+const debugGestures = new URLSearchParams(location.search).get('debug') === '1';
 
 function setGuideActive(index) {
   guideItems.forEach((el, i) => el.classList.toggle('active', i === index));
 }
+function rearmGesture() { smoother.reset(); }
+// Any on-screen button neutralises the gesture state: after tapping "Back to
+// tree" the very next fist must work without first making another pose.
+document.addEventListener('pointerdown', (e) => {
+  if (e.target && e.target.closest && e.target.closest('button, .btn, .photo-focus, .panel')) rearmGesture();
+}, true);
 
 async function initHand() {
-  const { FilesetResolver, HandLandmarker } = await import(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'
-  );
-  const vision = await FilesetResolver.forVisionTasks(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-  );
-  handLandmarker = await HandLandmarker.createFromOptions(vision, {
-    baseOptions: {
-      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-      delegate: 'GPU',
-    },
+  const { FilesetResolver, GestureRecognizer, HandLandmarker } =
+    await import(`${VISION_CDN}/vision_bundle.mjs`);
+  const vision = await FilesetResolver.forVisionTasks(`${VISION_CDN}/wasm`);
+  // Lower-than-default confidence thresholds help a small hand several metres
+  // from a TV webcam get detected at all; the voting window filters false hits.
+  const make = (Ctor, model, delegate) => Ctor.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: model, delegate },
     runningMode: 'VIDEO',
     numHands: 1,
+    minHandDetectionConfidence: 0.4,
+    minHandPresenceConfidence: 0.4,
+    minTrackingConfidence: 0.4,
   });
+  // Google's trained gesture classifier copes far better with a webcam several
+  // metres away than landmark thresholds do. Try GPU, then CPU, then the older
+  // HandLandmarker as a last resort (geometry-only classification still works).
+  for (const delegate of ['GPU', 'CPU']) {
+    try {
+      if (GestureRecognizer) {
+        gestureEngine = { kind: 'gr', model: await make(GestureRecognizer, GR_MODEL, delegate) };
+        return;
+      }
+    } catch (e) { console.warn('GestureRecognizer', delegate, 'unavailable', e); }
+  }
+  for (const delegate of ['GPU', 'CPU']) {
+    try {
+      gestureEngine = { kind: 'hl', model: await make(HandLandmarker, HL_MODEL, delegate) };
+      return;
+    } catch (e) { console.warn('HandLandmarker', delegate, 'unavailable', e); }
+  }
+  throw new Error('No MediaPipe hand model could be loaded');
 }
 
 async function toggleCamera() {
@@ -809,7 +841,8 @@ async function toggleCamera() {
     $('pipGesture').classList.remove('on');
     setCameraLabel(false);
     setGuideActive(-1);
-    gSeen = 'none'; gFrames = 0; gFired = 'none';
+    rearmGesture();
+    setPipStatus({ current: 'none', votes: 0, needed: 4 }, null);
     return true;
   }
   let stream = null;
@@ -818,8 +851,13 @@ async function toggleCamera() {
     // TV this is the only feedback during the first few seconds.
     toast(t('toastGestureStarting'), 20000);
     [stream] = await Promise.all([
-      navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }),
-      handLandmarker ? Promise.resolve() : initHand(),
+      // Ask for a decent frame size (ideal, not mandatory): more pixels on a
+      // distant hand noticeably improves landmark detection on a TV.
+      navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        audio: false,
+      }),
+      gestureEngine ? Promise.resolve() : initHand(),
     ]);
     const v = $('cameraVideo');
     v.srcObject = stream;
@@ -838,53 +876,18 @@ async function toggleCamera() {
 }
 $('cameraBtn').addEventListener('click', toggleCamera);
 
-function dist3(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
-}
-function classifyGesture(lm) {
-  const palmSize = dist3(lm[0], lm[9]) || 0.001;
-  const nd = (a, b) => dist3(lm[a], lm[b]) / palmSize;
-  const fingers = { index: [8, 6, 5], middle: [12, 10, 9], ring: [16, 14, 13], pinky: [20, 18, 17] };
-  let extended = 0;
-  for (const [tip, pip] of Object.values(fingers)) {
-    if (nd(tip, 0) > nd(pip, 0) * 1.12) extended++;
-  }
-  let gesture = 'none';
-  if (nd(4, 8) < 0.42) gesture = 'pinch';
-  else if (extended >= 4) gesture = 'open';
-  else if (extended <= 1) gesture = 'fist';
-  else if (extended === 2) gesture = 'peace';
-  return gesture;
-}
-
 function applyGesture(g) {
-  const now = performance.now();
-  if (now < gestureCooldown) return;
   const inFocus = focusedIndex >= 0;
   // In clean view a gesture also brings the controls back — no keyboard needed.
   if (document.body.classList.contains('clean')) peekClean();
   // While a photo is open, ANY non-pinch gesture lets you back out — no dead end.
-  if (g === 'fist') {
-    if (inFocus) hideFocus();
-    setForm(true); gestureCooldown = now + 500;
-  } else if (g === 'open') {
-    if (inFocus) hideFocus();
-    setForm(false); gestureCooldown = now + 500;
-  } else if (g === 'pinch') {
-    if (inFocus) nextFocus(); else showFocus(0);
-    gestureCooldown = now + 900;
-  } else if (g === 'peace') {
-    if (inFocus) prevFocus(); else cycleTheme();
-    gestureCooldown = now + 700;
-  }
-  setHud(t({ fist: 'hudFist', open: 'hudPalm', pinch: 'hudPinch', peace: 'hudPeace' }[g]));
+  if (g === 'fist') { if (inFocus) hideFocus(); setForm(true); }
+  else if (g === 'open') { if (inFocus) hideFocus(); setForm(false); }
+  else if (g === 'pinch') { if (inFocus) nextFocus(); else showFocus(0); }
+  else if (g === 'peace') { if (inFocus) prevFocus(); else cycleTheme(); }
+  setHud(t(HUD_KEY[g]));
 }
 
-// Stable, edge-triggered gestures: a TV camera sits metres away, so a single
-// shaky frame must never fire an action, and holding a pose must not repeat it.
-const GESTURE_IDX = { fist: 0, open: 1, pinch: 2, peace: 3 };
-const STABLE_FRAMES = 3;
-let gSeen = 'none', gFrames = 0, gFired = 'none';
 let hudTimer = 0;
 function setHud(text) {
   const el = $('pipGesture');
@@ -893,15 +896,39 @@ function setHud(text) {
   clearTimeout(hudTimer);
   hudTimer = setTimeout(() => el.classList.remove('on'), 1800);
 }
-function feedGesture(g) {
-  if (g === gSeen) gFrames++; else { gSeen = g; gFrames = 1; }
-  setGuideActive(g in GESTURE_IDX ? GESTURE_IDX[g] : -1);
-  if (gFrames < STABLE_FRAMES) return;
-  if (g === 'none') { gFired = 'none'; return; }  // hand away = re-arm
-  if (g === gFired) return;                       // hold pose = fire once only
-  gFired = g;
-  applyGesture(g);
+// Always-on feedback on the camera preview: users can see what the model reads
+// before they blame "the gestures don't work". ?debug=1 adds raw numbers.
+function setPipStatus(s, c) {
+  const el = $('pipLabel');
+  let txt;
+  if (s.current !== 'none') {
+    txt = t(HUD_KEY[s.current]);
+    txt += c && c.score >= 0.5 ? ` ${Math.round(c.score * 100)}%` : ` ${s.votes}/${s.needed}`;
+  } else {
+    txt = t('hudSearching');
+  }
+  if (debugGestures) {
+    const raw = c && c.extended !== undefined
+      ? `${c.extended}/${c.pinchDist ? c.pinchDist.toFixed(2) : '-'} ${c.name || 'geo'}`
+      : 'no hand';
+    txt += ` [${raw} · ${s.votes}/${s.needed}]`;
+  }
+  if (el.textContent !== txt) el.textContent = txt;
 }
+function feedGesture(g, detail) {
+  const s = smoother.push(g);
+  setGuideActive(g in GESTURE_IDX ? GESTURE_IDX[g] : -1);
+  setPipStatus(s, detail);
+  if (s.trigger) applyGesture(s.trigger);
+  return s;
+}
+// Verification hook: lets the headless test drive real gesture state machines.
+window.__mctFeedGesture = feedGesture;
+window.__mctDebug = () => ({
+  morphTarget, focusedIndex, cameraOn,
+  engine: gestureEngine && gestureEngine.kind,
+  fired: smoother.fired,
+});
 
 // ---------------------------------------------------------------------------
 // Animate
@@ -977,13 +1004,23 @@ function animate() {
 
   if (videoPlane) videoPlane.visible = morph > 0.05;
 
-  if (cameraOn && handLandmarker) {
+  if (cameraOn && gestureEngine) {
     const v = $('cameraVideo');
     if (v.currentTime !== lastVideoTime) {
       lastVideoTime = v.currentTime;
       try {
-        const res = handLandmarker.detectForVideo(v, performance.now());
-        feedGesture(res.landmarks && res.landmarks.length ? classifyGesture(res.landmarks[0]) : 'none');
+        let lm = null, recognized = null;
+        if (gestureEngine.kind === 'gr') {
+          const res = gestureEngine.model.recognizeForVideo(v, performance.now());
+          lm = res.landmarks && res.landmarks[0];
+          const cat = res.gestures && res.gestures[0] && res.gestures[0][0];
+          if (cat) recognized = { name: cat.categoryName, score: cat.score };
+        } else {
+          const res = gestureEngine.model.detectForVideo(v, performance.now());
+          lm = res.landmarks && res.landmarks[0];
+        }
+        const c = classifyGesture(lm, recognized);
+        feedGesture(c.gesture, c);
       } catch (e) { /* skip frame */ }
     }
   }
