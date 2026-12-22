@@ -9,7 +9,7 @@ import { initAudio } from './audio.js';
 import { createTopper } from './topper.js';
 import { createScenery } from './scenery.js';
 import { initAnalytics } from './analytics.js';
-import { GESTURE_IDX, classifyGesture, GestureSmoother, SwipeDetector } from './gestures.js?v=11';
+import { GESTURE_IDX, classifyGesture, GestureSmoother, PoseStepDetector } from './gestures.js?v=12';
 import { makeFrameTexture } from './photoframes.js?v=11';
 
 // ---------------------------------------------------------------------------
@@ -606,14 +606,20 @@ function setForm(formed) { morphTarget = formed ? 0 : 1; }
 function toggleForm() { setForm(morphTarget === 0 ? false : true); }
 
 // Photo carousel: one large framed photo in the middle, the rest as small
-// tilted prints scattered around the edges. Clicking a print jumps to it;
-// swiping left/right (or the arrow buttons) rotates the selection.
+// tilted prints scattered around the edges. Clicking a print jumps to it.
+// Browsing forward needs NO directional movement: a two-finger V sign is a
+// one-shot "next", and an optional timer auto-advances every few seconds.
+const AUTOPLAY_MS = 6000;
+let autoplayOn = true;
+let autoplayTimer = 0;
 const THUMB_SLOTS = [
   [4, 16], [90, 16], [4, 38], [90, 38],
   [4, 60], [90, 60], [4, 78], [90, 78],
   [20, 9], [38, 9], [62, 9], [80, 9],
 ];
-const swipe = new SwipeDetector();
+// Discrete pose-to-event conversion: point -> peace fires "next" once,
+// peace -> point only re-arms. No return stroke, no direction to misread.
+const step = new PoseStepDetector();
 
 function markThumbs() {
   Array.from($('focusThumbs').children).forEach((el, i) => el.classList.toggle('on', i === focusedIndex));
@@ -656,7 +662,8 @@ function showFocus(i, dir = 1) {
   $('photoFocus').setAttribute('aria-hidden', 'false');
   document.body.classList.add('focusing');
   markThumbs();
-  swipe.reset();
+  step.reset();
+  resetAutoplay();
 }
 function hideFocus() {
   $('photoFocus').classList.remove('on');
@@ -665,10 +672,29 @@ function hideFocus() {
   focusedIndex = -1;
   syncFrameVisibility();
   markThumbs();
-  swipe.reset();
+  step.reset();
+  clearTimeout(autoplayTimer);
 }
 function nextFocus() { if (focusedIndex >= 0) showFocus(focusedIndex + 1, 1); }
 function prevFocus() { if (focusedIndex >= 0) showFocus(focusedIndex - 1, -1); }
+
+// Auto-advance: on a TV you can just sit back and watch the memories go by.
+// Every manual action restarts the timer so a photo is never skipped while
+// someone is actually looking at it. Turning it off is a big on-screen button.
+function resetAutoplay() {
+  clearTimeout(autoplayTimer);
+  if (!autoplayOn || focusedIndex < 0 || photoTextures.length < 2) return;
+  autoplayTimer = setTimeout(() => nextFocus(), AUTOPLAY_MS);
+}
+function setAutoplay(on) {
+  autoplayOn = on;
+  const b = $('focusPlay');
+  b.querySelector('[data-i18n]').setAttribute('data-i18n', on ? 'focusPause' : 'focusPlay');
+  $('focusPlayIco').textContent = on ? '⏸' : '▶';
+  applyI18n();
+  b.setAttribute('aria-pressed', String(on));
+  resetAutoplay();
+}
 
 let dragging = false, lastX = 0, lastY = 0, pitch = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
@@ -802,6 +828,7 @@ $('focusClose').addEventListener('click', hideFocus);
 $('focusExit').addEventListener('click', hideFocus);
 $('focusPrev').addEventListener('click', prevFocus);
 $('focusNext').addEventListener('click', nextFocus);
+$('focusPlay').addEventListener('click', () => setAutoplay(!autoplayOn));
 
 function togglePanel(force) {
   const p = $('settingsPanel');
@@ -845,7 +872,7 @@ let inferErrors = 0, lastHandAt = 0, modelFailed = false;
 const guideItems = document.querySelectorAll('.guide-item');
 const smoother = new GestureSmoother();
 const HUD_KEY = {
-  fist: 'hudFist', open: 'hudPalm', point: 'hudPoint', peace: 'hudPeace', swipe: 'hudSwipe',
+  fist: 'hudFist', open: 'hudPalm', point: 'hudPoint', peace: 'hudPeace',
 };
 const debugGestures = new URLSearchParams(location.search).get('debug') === '1';
 
@@ -857,6 +884,9 @@ function rearmGesture() { smoother.reset(); }
 // tree" the very next fist must work without first making another pose.
 document.addEventListener('pointerdown', (e) => {
   if (e.target && e.target.closest && e.target.closest('button, .btn, .photo-focus, .panel')) rearmGesture();
+  // Someone is interacting with the viewer: give them a full interval on the
+  // current photo instead of flipping it under their cursor.
+  if (focusedIndex >= 0) resetAutoplay();
 }, true);
 
 async function initHand() {
@@ -951,17 +981,10 @@ function applyGesture(g) {
   if (g === 'fist') { if (inFocus) hideFocus(); setForm(true); }
   else if (g === 'open') { if (inFocus) hideFocus(); setForm(false); }
   else if (g === 'point') { if (!inFocus) showFocus(0); }
-  else if (g === 'peace') { cycleTheme(); }
-  setHud(t(HUD_KEY[g]));
-}
-
-// A horizontal swipe rotates the carousel. Driven from actual palm movement,
-// not from the pose smoother — a swipe is a continuous motion, not a pose.
-function applySwipe(dir) {
-  if (focusedIndex < 0) return;
-  if (dir === 'right') nextFocus(); else prevFocus();
-  setGuideActive(GESTURE_IDX.swipe);
-  setHud(t(dir === 'right' ? 'hudSwipeNext' : 'hudSwipePrev'));
+  // In the photo viewer the V sign means "next photo" (handled by the discrete
+  // step detector below), so it must NOT also change the theme.
+  else if (g === 'peace' && !inFocus) { cycleTheme(); }
+  setHud(t(g === 'peace' && inFocus ? 'hudPeaceNext' : HUD_KEY[g]));
 }
 
 let hudTimer = 0;
@@ -996,7 +1019,7 @@ function setPipStatus(s, c) {
     const raw = c && c.extended !== undefined
       ? `指${c.extended}/伸${c.indexReach.toFixed(2)}/x${c.palmX.toFixed(2)}/${c.gesture}`
       : 'no hand';
-    txt += ` [${raw} · 票 ${s.votes}/${s.needed}${swipe.dx ? ' · 滑' + swipe.dx.toFixed(2) : ''}]`;
+    txt += ` [${raw} · 票 ${s.votes}/${s.needed} · 步${step.steps}]`;
   }
   if (el.textContent !== txt) el.textContent = txt;
 }
@@ -1004,20 +1027,25 @@ function feedGesture(g, detail) {
   const s = smoother.push(g);
   setGuideActive(g in GESTURE_IDX ? GESTURE_IDX[g] : -1);
   setPipStatus(s, detail);
-  if (s.trigger) applyGesture(s.trigger);
+  if (s.trigger) {
+    applyGesture(s.trigger);
+    // Only CONFIRMED pose changes count. point -> peace fires one "next";
+    // peace -> point merely re-arms, so the physical return stroke of the
+    // hand can never be read as a backwards / previous command.
+    if (focusedIndex >= 0 && step.push(s.trigger) === 'next') {
+      nextFocus();
+      setGuideActive(GESTURE_IDX.peace);
+      setHud(t('hudPeaceNext'));
+    }
+  }
   return s;
 }
 // Verification hooks: let the headless tests drive the exact same paths as the
 // camera without being able to fake a real hand in front of a webcam.
 window.__mctFeedGesture = feedGesture;
-window.__mctFeedSwipe = (xs) => xs.map((x) => {
-  const d = swipe.push(x, 0.5, focusedIndex >= 0);
-  if (d) { applySwipe(d); return d; }
-  return null;
-});
-window.__mctSwipe = applySwipe;
 window.__mctDebug = () => ({
   morphTarget, morph, focusedIndex, cameraOn,
+  autoplayOn, autoplayMs: AUTOPLAY_MS, steps: step.steps,
   engine: gestureEngine && gestureEngine.kind,
   delegate: gestureEngine && gestureEngine.delegate,
   fired: smoother.fired, inferErrors,
@@ -1129,12 +1157,6 @@ function animate() {
         if (lm) lastHandAt = performance.now();
         inferErrors = 0;
         feedGesture(c.gesture, c);
-        // Only a pointing finger drives the carousel; an open palm / fist is
-        // an exit gesture and must never also flip a photo.
-        const dir = lm && focusedIndex >= 0
-          ? swipe.push(c.palmX, c.palmY, c.gesture === 'point')
-          : (swipe.reset(), null);
-        if (dir) applySwipe(dir);
       } catch (e) {
         inferErrors++;  // surfaced by ?debug=1, never swallowed silently
       }

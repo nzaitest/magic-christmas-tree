@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
-// Gesture classification + smoothing + swipe detection. Pure JS, no DOM /
+// Gesture classification + smoothing + discrete pose steps. Pure JS, no DOM /
 // Three.js / MediaPipe imports, so it can be unit-tested with synthetic
 // landmarks in Node.
 // ---------------------------------------------------------------------------
-export const GESTURE_IDX = { fist: 0, open: 1, point: 2, swipe: 3, peace: 3 };
+export const GESTURE_IDX = { fist: 0, open: 1, point: 2, peace: 3 };
 
 function dist3(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
@@ -28,7 +28,7 @@ export function handFeatures(lm) {
     // is folded back next to the middle MCP (official fist.jpg: 0.42); a
     // pointing / pinching hand reaches well past 0.9.
     indexReach: nd(8, 9),
-    // Palm centre in normalised image coords, used for left/right swipes.
+    // Palm centre in normalised image coords, surfaced by ?debug=1.
     palmX: (lm[0].x + lm[9].x) / 2,
     palmY: (lm[0].y + lm[9].y) / 2,
   };
@@ -42,6 +42,15 @@ export function handFeatures(lm) {
 // Pinch was REMOVED: on the actual camera a pinch and a fist both read ~0.18
 // thumb-to-index distance, so no threshold could separate them reliably. The
 // photo viewer is now opened by a single pointing finger instead.
+//
+// Swipe was REMOVED too: a directional gesture always has a return stroke, and
+// the return stroke is itself a movement in the opposite direction, so a
+// "swipe left" followed by moving the hand back to the right was read as
+// "swipe right" (previous photo). On a 1-2 fps TV box a whole swipe is only
+// one or two frames, so displacement tracking is unreliable anyway.
+// Photo browsing now uses DISCRETE poses (one finger / V sign), which have no
+// return stroke: going from point to peace fires once, going back to point only
+// re-arms. Plus an optional auto-advance timer.
 export function classifyGesture(lm) {
   const empty = { gesture: 'none', extended: 0, otherExtended: 0, pinchDist: 0, indexReach: 0, palmX: 0.5, palmY: 0.5, up: [] };
   if (!lm || lm.length < 21) return empty;
@@ -101,58 +110,26 @@ export class GestureSmoother {
   }
 }
 
-// Horizontal hand movement in the photo viewer = previous / next photo.
-// `x` is the palm centre in the RAW camera frame (0..1). The preview video is
-// CSS-mirrored (scaleX(-1)), so a hand moving RIGHT as the user sees it makes
-// the raw x DECREASE — that direction means "next".
-export class SwipeDetector {
-  constructor({ minDistance = 0.20, maxTime = 1600, cooldownMs = 900, now = () => performance.now() } = {}) {
-    this.minDistance = minDistance;
-    this.maxTime = maxTime;
-    this.cooldownMs = cooldownMs;
-    this.now = now;
-    this.reset();
+// A discrete "step" detector: turning the pose sequence into one-shot events
+// with no return stroke. `next` fires ONCE when the pose changes away from the
+// neutral pose into the active pose; returning to neutral only re-arms. Repeating
+// the same small movement therefore keeps advancing in one direction forever,
+// which is exactly what a directional swipe could never do.
+export class PoseStepDetector {
+  constructor({ neutral = 'point', active = 'peace' } = {}) {
+    this.neutral = neutral;
+    this.active = active;
+    this.ready = true;
+    this.steps = 0;
   }
-  reset() {
-    this.startX = null;
-    this.startY = null;
-    this.startT = 0;
-    this.lastFire = -Infinity;
-    this.lastX = null;
-    this.dx = 0;
-  }
-  // allowed=false (no pointing finger / viewer closed) resets the gesture so a
-  // fresh movement never inherits a stale starting point.
-  push(x, y = 0.5, allowed = true) {
-    if (x == null || !allowed) { this.reset(); return null; }
-    const now = this.now();
-    if (this.startX === null || now - this.startT > this.maxTime) {
-      this.startX = x; this.startY = y; this.startT = now;
-      this.lastX = x; this.dx = 0;
-      return null;
+  reset() { this.ready = true; }
+  push(pose) {
+    if (pose === this.neutral) { this.ready = true; return null; }
+    if (pose === this.active && this.ready) {
+      this.ready = false;
+      this.steps++;
+      return 'next';
     }
-    const dx = x - this.startX;
-    const cooling = now - this.lastFire < this.cooldownMs;
-    // A clear reversal starts a new swipe from the turning point; tiny jitters
-    // on a far-away webcam must not reset it.
-    if (!cooling && Math.abs(this.dx) > 0.06 && dx !== 0 &&
-        Math.sign(dx) !== Math.sign(this.dx) && Math.abs(dx) < Math.abs(this.dx) - 0.04) {
-      this.startX = x; this.startY = y; this.startT = now;
-      this.dx = 0; this.lastX = x;
-      return null;
-    }
-    this.dx = dx;
-    this.lastX = x;
-    // During cooldown keep moving the start point, so no leftover travel can
-    // fire the instant the cooldown ends.
-    if (cooling) {
-      this.startX = x; this.startY = y; this.startT = now; this.dx = 0;
-      return null;
-    }
-    // Mostly horizontal: a big vertical drift is a wave, not a swipe.
-    if (Math.abs(dx) < this.minDistance || Math.abs(y - this.startY) > Math.abs(dx) * 1.1) return null;
-    this.lastFire = now;
-    this.startX = x; this.startY = y; this.startT = now; this.dx = 0;
-    return dx < 0 ? 'right' : 'left';  // mirrored preview direction
+    return null;
   }
 }
