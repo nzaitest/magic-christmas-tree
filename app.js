@@ -1146,7 +1146,10 @@ function animate() {
 
   if (videoPlane) videoPlane.visible = morph > 0.05;
 
-  if (cameraOn && gestureEngine) {
+  // In the photo viewer the DOM carousel is the interactive surface. Halve the
+  // (synchronous) inference calls there so taps on the big buttons stay snappy
+  // on a slow TV box — discrete poses do not need 30 fps to be recognised.
+  if (cameraOn && gestureEngine && (focusedIndex < 0 || renderTick % 2 === 0)) {
     const v = $('cameraVideo');
     if (v.currentTime !== lastVideoTime) {
       lastVideoTime = v.currentTime;
@@ -1165,7 +1168,7 @@ function animate() {
 
   // The photo carousel covers most of the scene: keep the tree visible but
   // render it at 1/3 rate so DOM interaction stays snappy on a TV box.
-  // Gesture inference above still runs every frame.
+  // Gesture inference above still runs (at half rate) while photos are open.
   renderTick++;
   if (focusedIndex < 0 || renderTick % 3 === 0) composer.render();
 }
